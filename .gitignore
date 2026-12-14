@@ -1,0 +1,4 @@
+/bin/
+/pare-go
+coverage.out
+*.test
