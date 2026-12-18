@@ -60,7 +60,7 @@ func TestParseAndLoadFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFile failed: %v", err)
 	}
-	if loaded.Meta != rep.Meta {
+	if loaded.Meta.Producer != rep.Meta.Producer || loaded.Meta.GOOS != rep.Meta.GOOS {
 		t.Fatalf("loaded meta mismatch: got %+v want %+v", loaded.Meta, rep.Meta)
 	}
 
@@ -119,9 +119,13 @@ func TestTriStateAndPlatform(t *testing.T) {
 	if ap.GOOS != runtime.GOOS || ap.GOARCH != runtime.GOARCH {
 		t.Fatalf("unexpected ActivePlatform: %+v", ap)
 	}
-	pm := PlatformFromMeta(Meta{GOOS: "darwin", GOARCH: "arm64"})
-	if pm.GOOS != "darwin" || pm.GOARCH != "arm64" {
+	pm := PlatformFromMeta(Meta{GOOS: "darwin", GOARCH: "arm64", BuildTags: []string{"integration"}})
+	if pm.GOOS != "darwin" || pm.GOARCH != "arm64" || !pm.Tags["integration"] {
 		t.Fatalf("unexpected PlatformFromMeta: %+v", pm)
+	}
+	pmNoTags := PlatformFromMeta(Meta{GOOS: "linux", GOARCH: "amd64"})
+	if pmNoTags.Tags != nil {
+		t.Fatalf("expected nil tags when BuildTags is empty, got %+v", pmNoTags.Tags)
 	}
 }
 

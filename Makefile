@@ -34,13 +34,6 @@ test:
 
 cover-branch:
 	$(PARE_GO_COVER) -o $(COVER_OUT) ./...
-	@if grep -E '"missing_(lines|branches)": \[([^]]|$$)' $(COVER_OUT); then \
-		echo "Missing lines or branches found in $(COVER_OUT)"; \
-		exit 1; \
-	fi
-	@if ! grep -q '"missing_lines": \[\]' $(COVER_OUT) || ! grep -q '"missing_branches": \[\]' $(COVER_OUT); then \
-		echo "Unexpected coverage report format in $(COVER_OUT)"; \
-		exit 1; \
-	fi
+	$(GO) run ./cmd/pare-go check --coverage-only --coverage $(COVER_OUT) --line-floor 100 --branch-floor 100
 
 check: fmt vet lint test cover-branch

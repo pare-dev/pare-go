@@ -54,7 +54,7 @@ jobs:
           cache: false
 
       - name: Install pare-go-cover
-        run: go install github.com/pare-dev/pare-go-cover/cmd/pare-go-cover@latest
+        run: go install github.com/pare-dev/pare-go-cover/cmd/pare-go-cover@v0.1.2
 
       - name: Run tests and branch coverage
         run: make test cover-branch GO_TEST_FLAGS=-race

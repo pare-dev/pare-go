@@ -10,11 +10,12 @@ import (
 
 // Meta describes the producer and target environment of a coverage artifact.
 type Meta struct {
-	Producer  string `json:"producer"`
-	Version   string `json:"version"`
-	GoVersion string `json:"go_version"`
-	GOOS      string `json:"goos"`
-	GOARCH    string `json:"goarch"`
+	Producer  string   `json:"producer"`
+	Version   string   `json:"version"`
+	GoVersion string   `json:"go_version"`
+	GOOS      string   `json:"goos"`
+	GOARCH    string   `json:"goarch"`
+	BuildTags []string `json:"build_tags,omitempty"`
 }
 
 // Branch represents a directed coverage branch as a [from, to] pair.

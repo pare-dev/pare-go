@@ -77,8 +77,16 @@ func ActivePlatform() Platform {
 
 // PlatformFromMeta constructs a Platform from a coverage Report's Meta block.
 func PlatformFromMeta(m Meta) Platform {
+	var tags map[string]bool
+	if len(m.BuildTags) > 0 {
+		tags = make(map[string]bool, len(m.BuildTags))
+		for _, t := range m.BuildTags {
+			tags[t] = true
+		}
+	}
 	return Platform{
 		GOOS:   m.GOOS,
 		GOARCH: m.GOARCH,
+		Tags:   tags,
 	}
 }
