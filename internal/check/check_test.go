@@ -22,20 +22,38 @@ version = 1
 
 [project]
 preset = "strict" # inline comment
+include = ["cmd", "internal"]
 baseline = "custom-baseline.json"
 exclude = ["vendor/", "testdata/*.go", "gen#1"]
 
 [governance]
 inline_config = "forbid"
+forbid_inline_suppressions = true
 require_suppression_reason = true
 
+[rules.dag]
+import-cycle = "error"
+import-budget = "warn"
+max_transitive_imports = 20
+
 [budgets]
-max_imports = 20
 max_fan_out = 12
 
-[thresholds]
-line_floor = 90.5
-branch_floor = 85.0
+[rules.dedup]
+similar-signature = "warn"
+
+[rules.hygiene]
+assertionless-test = "error"
+generated-code = "warn"
+
+[rules.coverage]
+project-floor = "error"
+file-floor = "warn"
+project_min = 90.5
+file_min = 85.0
+
+[rules.coverage.env]
+"runtime.GOOS" = "linux"
 `
 	cfg, err := ParseConfig(strings.NewReader(tomlData))
 	if err != nil {
@@ -47,8 +65,11 @@ branch_floor = 85.0
 	if len(cfg.Project.Exclude) != 3 || cfg.Project.Exclude[2] != "gen#1" {
 		t.Fatalf("unexpected excludes: %+v", cfg.Project.Exclude)
 	}
-	if cfg.Governance.InlineConfig != "forbid" || !cfg.Governance.RequireSuppressionReason {
+	if cfg.Governance.InlineConfig != "forbid" || !cfg.Governance.RequireSuppressionReason || !cfg.Governance.ForbidInlineSuppressions {
 		t.Fatalf("unexpected governance: %+v", cfg.Governance)
+	}
+	if cfg.CoverageEnv["runtime.GOOS"] != "linux" {
+		t.Fatalf("unexpected coverage env: %+v", cfg.CoverageEnv)
 	}
 	if cfg.Budgets.MaxImports != 20 || cfg.Budgets.MaxFanOut != 12 {
 		t.Fatalf("unexpected budgets: %+v", cfg.Budgets)
@@ -85,15 +106,19 @@ func TestConfigParseErrors(t *testing.T) {
 		{"missing equals", "not_a_kv_line\n"},
 		{"invalid version", "version = abc\n"},
 		{"invalid preset string", "[project]\npreset = unquoted\n"},
+		{"invalid include array", "[project]\ninclude = \"bad\"\n"},
 		{"invalid baseline string", "[project]\nbaseline = unquoted\n"},
 		{"invalid exclude not array", "[project]\nexclude = \"vendor\"\n"},
 		{"invalid exclude element", "[project]\nexclude = [unquoted]\n"},
 		{"invalid inline_config", "[governance]\ninline_config = 123\n"},
+		{"invalid forbid_inline_suppressions", "[governance]\nforbid_inline_suppressions = maybe\n"},
 		{"invalid require_suppression_reason", "[governance]\nrequire_suppression_reason = maybe\n"},
 		{"invalid max_imports", "[budgets]\nmax_imports = nope\n"},
 		{"invalid max_fan_out", "[budgets]\nmax_fan_out = nope\n"},
 		{"invalid line_floor", "[thresholds]\nline_floor = nope\n"},
 		{"invalid branch_floor", "[thresholds]\nbranch_floor = nope\n"},
+		{"invalid rule level", "[rules.dag]\nimport-cycle = 123\n"},
+		{"invalid coverage env val", "[rules.coverage.env]\n\"GOOS\" = 123\n"},
 		{"unknown key", "[project]\nunknown_key = \"x\"\n"},
 	}
 	for _, tc := range cases {
@@ -105,6 +130,38 @@ func TestConfigParseErrors(t *testing.T) {
 	}
 	if _, err := ParseConfig(errReader{}); err == nil {
 		t.Fatalf("expected scanner error from errReader")
+	}
+
+	// VCS root and upward config discovery
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatalf("mkdir .git: %v", err)
+	}
+	sub := filepath.Join(repo, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatalf("mkdir sub: %v", err)
+	}
+	subFile := filepath.Join(sub, "f.go")
+	if err := os.WriteFile(subFile, []byte("package b\n"), 0o600); err != nil {
+		t.Fatalf("write subFile: %v", err)
+	}
+	if got := FindVCSRoot(subFile); got != repo {
+		t.Fatalf("FindVCSRoot = %q, want %q", got, repo)
+	}
+	if got := DiscoverConfig(subFile); got != "" {
+		t.Fatalf("expected empty DiscoverConfig without pare.toml, got %q", got)
+	}
+	cfgFile := filepath.Join(repo, "pare.toml")
+	if err := os.WriteFile(cfgFile, []byte("version = 1\n"), 0o600); err != nil {
+		t.Fatalf("write pare.toml: %v", err)
+	}
+	if got := DiscoverConfig(subFile); got != cfgFile {
+		t.Fatalf("DiscoverConfig = %q, want %q", got, cfgFile)
+	}
+	// No .git ancestor falls back to start dir
+	noGit := t.TempDir()
+	if got := FindVCSRoot(noGit); got != noGit {
+		t.Fatalf("FindVCSRoot(noGit) = %q, want %q", got, noGit)
 	}
 }
 

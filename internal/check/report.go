@@ -73,7 +73,6 @@ func BuildReport(toolVersion string, findings []Finding) Report {
 
 	for _, f := range sorted {
 		sev, strength := mapSeverity(f.Severity)
-		suppressed := f.Severity != SeverityError
 		var reasonPtr *string
 		if f.Reason != "" {
 			r := f.Reason
@@ -85,10 +84,14 @@ func BuildReport(toolVersion string, findings []Finding) Report {
 			rep.Summary.Errors++
 		case SeverityStrongWarning:
 			rep.Summary.StrongWarnings++
-			rep.Summary.SuppressedUnreasoned++
+			if f.Suppressed {
+				rep.Summary.SuppressedUnreasoned++
+			}
 		default:
 			rep.Summary.WeakWarnings++
-			rep.Summary.SuppressedReasoned++
+			if f.Suppressed {
+				rep.Summary.SuppressedReasoned++
+			}
 		}
 
 		line := f.Line
@@ -99,7 +102,7 @@ func BuildReport(toolVersion string, findings []Finding) Report {
 			RuleID:            f.RuleID,
 			Severity:          sev,
 			Strength:          strength,
-			Suppressed:        suppressed,
+			Suppressed:        f.Suppressed,
 			SuppressionReason: reasonPtr,
 			File:              f.File,
 			Line:              line,

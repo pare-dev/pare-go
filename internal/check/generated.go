@@ -15,6 +15,7 @@ type Finding struct {
 	File        string
 	Line        int
 	Severity    Severity
+	Suppressed  bool
 	Message     string
 	Reason      string
 	Fingerprint string
@@ -56,14 +57,17 @@ func CheckGeneratedCode(file string, src []byte, baseline *Baseline) *Finding {
 
 	reason := findReasonForRule(ParseSuppressions(src), RuleGeneratedCode)
 	sev := SeverityStrongWarning
+	suppressed := false
 	if reason != "" {
 		sev = SeverityWeakWarning
+		suppressed = true
 	}
 	return &Finding{
 		RuleID:      RuleGeneratedCode,
 		File:        file,
 		Line:        line,
 		Severity:    sev,
+		Suppressed:  suppressed,
 		Message:     "generated Go file detected",
 		Reason:      reason,
 		Fingerprint: fp,

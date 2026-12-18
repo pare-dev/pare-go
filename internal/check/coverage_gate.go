@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	// RuleCoverageLineFloor reports total line coverage below the configured floor.
-	RuleCoverageLineFloor = "coverage/line-floor"
-	// RuleCoverageBranchFloor reports total branch coverage below the configured floor.
-	RuleCoverageBranchFloor = "coverage/branch-floor"
+	// RuleCoverageProjectFloor reports total line coverage below the configured floor.
+	RuleCoverageProjectFloor = "coverage/project-floor"
+	// RuleCoverageFileFloor reports total branch coverage below the configured floor.
+	RuleCoverageFileFloor = "coverage/file-floor"
 )
 
 // CheckCoverage loads a pare coverage JSON artifact at covPath, applies
@@ -55,12 +55,12 @@ func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Find
 	var findings []Finding
 	if !res.LinePass {
 		f := Finding{
-			RuleID:      RuleCoverageLineFloor,
+			RuleID:      RuleCoverageProjectFloor,
 			File:        filepath.ToSlash(covPath),
 			Line:        1,
 			Severity:    SeverityError,
 			Message:     fmt.Sprintf("line coverage %.1f%% is below floor %.1f%%", res.LinePct, cfg.Thresholds.LineFloor),
-			Fingerprint: fmt.Sprintf("%s:%s", filepath.ToSlash(covPath), RuleCoverageLineFloor),
+			Fingerprint: fmt.Sprintf("%s:%s", filepath.ToSlash(covPath), RuleCoverageProjectFloor),
 		}
 		if out := applySuppressionAndBaseline(f, nil, cfg, baseline); out != nil {
 			findings = append(findings, *out)
@@ -68,12 +68,12 @@ func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Find
 	}
 	if !res.BranchPass {
 		f := Finding{
-			RuleID:      RuleCoverageBranchFloor,
+			RuleID:      RuleCoverageFileFloor,
 			File:        filepath.ToSlash(covPath),
 			Line:        1,
 			Severity:    SeverityError,
 			Message:     fmt.Sprintf("branch coverage %.1f%% is below floor %.1f%%", res.BranchPct, cfg.Thresholds.BranchFloor),
-			Fingerprint: fmt.Sprintf("%s:%s", filepath.ToSlash(covPath), RuleCoverageBranchFloor),
+			Fingerprint: fmt.Sprintf("%s:%s", filepath.ToSlash(covPath), RuleCoverageFileFloor),
 		}
 		if out := applySuppressionAndBaseline(f, nil, cfg, baseline); out != nil {
 			findings = append(findings, *out)

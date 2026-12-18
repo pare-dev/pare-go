@@ -99,6 +99,14 @@ func reasoned() {}
 		t.Fatalf("expected governance lock to escalate unreasoned suppression: %+v", locked)
 	}
 
+	// Governance lock: forbid_inline_suppressions = true blocks all inline downgrades
+	cfgForbid := DefaultConfig()
+	cfgForbid.Governance.ForbidInlineSuppressions = true
+	forbidden := CheckUnusedHelpers([]SourceFile{sf}, cfgForbid, nil)
+	if len(forbidden) != 2 || forbidden[0].Severity != SeverityError || forbidden[1].Severity != SeverityError {
+		t.Fatalf("expected forbid_inline_suppressions to block downgrades: %+v", forbidden)
+	}
+
 	// Tampered baseline (wrong fingerprint / wrong file / wrong rule) must not silence
 	tampered := &Baseline{Entries: []BaselineEntry{
 		{RuleID: RuleUnusedHelper, File: "evil/sup.go", Fingerprint: "tampered-fp"},

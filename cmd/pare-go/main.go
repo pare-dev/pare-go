@@ -87,16 +87,13 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		cfg = loaded
-	} else {
-		defaultCfg := filepath.Join(*root, "pare.toml")
-		if _, err := os.Stat(defaultCfg); err == nil {
-			loaded, err := check.LoadConfig(defaultCfg)
-			if err != nil {
-				fmt.Fprintf(stderr, "error: %v\n", err)
-				return 2
-			}
-			cfg = loaded
+	} else if discovered := check.DiscoverConfig(*root); discovered != "" {
+		loaded, err := check.LoadConfig(discovered)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 2
 		}
+		cfg = loaded
 	}
 	if *lineFloor >= 0 {
 		cfg.Thresholds.LineFloor = *lineFloor

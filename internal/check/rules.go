@@ -60,6 +60,9 @@ func applySuppressionAndBaseline(f Finding, sups []Suppression, cfg Config, base
 	if baseline.Matches(f.RuleID, f.File, f.Fingerprint) {
 		return nil
 	}
+	if cfg.Governance.ForbidInlineSuppressions {
+		return &f
+	}
 	for _, s := range sups {
 		if s.Line != f.Line && s.Line != f.Line-1 && s.Line != 1 {
 			continue
@@ -68,6 +71,7 @@ func applySuppressionAndBaseline(f Finding, sups []Suppression, cfg Config, base
 			if r == f.RuleID {
 				f.Severity = SuppressionSeverity(s.Reason, cfg.Governance.RequireSuppressionReason)
 				f.Reason = s.Reason
+				f.Suppressed = f.Severity != SeverityError
 				return &f
 			}
 		}
@@ -123,7 +127,7 @@ func CheckImportDAG(files []SourceFile, forbidden map[string]bool, cfg Config, b
 					RuleID:      RuleImportBudget,
 					File:        sf.Path,
 					Line:        1,
-					Severity:    SeverityError,
+					Severity:    SeverityStrongWarning,
 					Message:     fmt.Sprintf("package %q has %d imports (budget %d)", pkg, count, cfg.Budgets.MaxImports),
 					Fingerprint: fmt.Sprintf("%s:%s:%s", sf.Path, RuleImportBudget, pkg),
 				}
@@ -196,7 +200,7 @@ func CheckDuplicateFuncs(files []SourceFile, cfg Config, baseline *Baseline) []F
 					RuleID:      RuleDuplicateFunc,
 					File:        sf.Path,
 					Line:        line,
-					Severity:    SeverityError,
+					Severity:    SeverityStrongWarning,
 					Message:     fmt.Sprintf("function %q duplicates %s", fn.Name.Name, first),
 					Fingerprint: fmt.Sprintf("%s:%s:%s", sf.Path, RuleDuplicateFunc, fn.Name.Name),
 				}

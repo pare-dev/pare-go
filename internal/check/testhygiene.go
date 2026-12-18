@@ -10,7 +10,7 @@ import (
 
 const (
 	// RuleTestNoAssertion reports test functions without any assertion or failure call.
-	RuleTestNoAssertion = "test/no-assertion"
+	RuleTestNoAssertion = "hygiene/assertionless-test"
 	// RuleTestEmpty reports test functions with an empty body.
 	RuleTestEmpty = "test/empty"
 	// RuleTestUnconditionalSkip reports test functions that unconditionally call Skip.

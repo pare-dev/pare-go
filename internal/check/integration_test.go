@@ -75,8 +75,8 @@ func TestCheckCoverageIntegration(t *testing.T) {
 
 	// Baseline silences both
 	base := &Baseline{Entries: []BaselineEntry{
-		{RuleID: RuleCoverageLineFloor, File: filepath.ToSlash(lowCovPath), Fingerprint: filepath.ToSlash(lowCovPath) + ":" + RuleCoverageLineFloor},
-		{RuleID: RuleCoverageBranchFloor, File: filepath.ToSlash(lowCovPath), Fingerprint: filepath.ToSlash(lowCovPath) + ":" + RuleCoverageBranchFloor},
+		{RuleID: RuleCoverageProjectFloor, File: filepath.ToSlash(lowCovPath), Fingerprint: filepath.ToSlash(lowCovPath) + ":" + RuleCoverageProjectFloor},
+		{RuleID: RuleCoverageFileFloor, File: filepath.ToSlash(lowCovPath), Fingerprint: filepath.ToSlash(lowCovPath) + ":" + RuleCoverageFileFloor},
 	}}
 	if findings, err := CheckCoverage(root, lowCovPath, cfg, base); err != nil || len(findings) != 0 {
 		t.Fatalf("expected 0 findings when baselined, got (%+v, %v)", findings, err)
@@ -103,18 +103,19 @@ func TestCheckCoverageIntegration(t *testing.T) {
 func TestBuildAndEncodeReport(t *testing.T) {
 	findings := []Finding{
 		{RuleID: "hygiene/unused-helper", File: "b.go", Line: 10, Severity: SeverityError, Message: "m2", Fingerprint: "fp1"},
-		{RuleID: "dag/import-budget", File: "a.go", Line: 0, Severity: SeverityStrongWarning, Message: "m1", Fingerprint: "fp2"},
-		{RuleID: "dag/import-budget", File: "a.go", Line: 1, Severity: SeverityWeakWarning, Message: "m0", Reason: "legacy", Fingerprint: "fp3"},
-		{RuleID: "dag/import-budget", File: "a.go", Line: 1, Severity: SeverityWeakWarning, Message: "m1", Reason: "legacy2", Fingerprint: "fp3b"},
-		{RuleID: "hygiene/generated-code", File: "a.go", Line: 1, Severity: SeverityStrongWarning, Message: "gen", Fingerprint: "fp4"},
-		{RuleID: "hygiene/generated-code", File: "a.go", Line: 2, Severity: SeverityWeakWarning, Message: "gen2", Reason: "proto", Fingerprint: "fp5"},
+		{RuleID: "dag/import-budget", File: "a.go", Line: 0, Severity: SeverityStrongWarning, Suppressed: true, Message: "m1", Fingerprint: "fp2"},
+		{RuleID: "dag/import-budget", File: "a.go", Line: 1, Severity: SeverityWeakWarning, Suppressed: true, Message: "m0", Reason: "legacy", Fingerprint: "fp3"},
+		{RuleID: "dag/import-budget", File: "a.go", Line: 1, Severity: SeverityWeakWarning, Suppressed: true, Message: "m1", Reason: "legacy2", Fingerprint: "fp3b"},
+		{RuleID: "hygiene/generated-code", File: "a.go", Line: 1, Severity: SeverityStrongWarning, Suppressed: false, Message: "gen", Fingerprint: "fp4"},
+		{RuleID: "hygiene/generated-code", File: "a.go", Line: 2, Severity: SeverityWeakWarning, Suppressed: false, Message: "gen2", Reason: "proto", Fingerprint: "fp5"},
 	}
 
 	rep := BuildReport("0.1.0", findings)
 	if rep.SchemaVersion != "0.1" || rep.Tool != "pare-go" || rep.ToolVersion != "0.1.0" || rep.SpecRef != "v0.1" {
 		t.Fatalf("unexpected report header: %+v", rep)
 	}
-	if rep.Summary.Errors != 1 || rep.Summary.StrongWarnings != 2 || rep.Summary.WeakWarnings != 3 {
+	if rep.Summary.Errors != 1 || rep.Summary.StrongWarnings != 2 || rep.Summary.WeakWarnings != 3 ||
+		rep.Summary.SuppressedUnreasoned != 1 || rep.Summary.SuppressedReasoned != 2 {
 		t.Fatalf("unexpected summary: %+v", rep.Summary)
 	}
 	if len(rep.Diagnostics) != 6 {

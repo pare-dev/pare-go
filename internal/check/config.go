@@ -5,22 +5,25 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
 
 // Config represents the parsed pare.toml configuration.
 type Config struct {
-	Version    int
-	Project    ProjectConfig
-	Governance GovernanceConfig
-	Budgets    BudgetConfig
-	Thresholds ThresholdConfig
+	Version     int
+	Project     ProjectConfig
+	Governance  GovernanceConfig
+	Budgets     BudgetConfig
+	Thresholds  ThresholdConfig
+	CoverageEnv map[string]string
 }
 
 // ProjectConfig holds project-level settings.
 type ProjectConfig struct {
 	Preset   string
+	Include  []string
 	Exclude  []string
 	Baseline string
 }
@@ -28,6 +31,7 @@ type ProjectConfig struct {
 // GovernanceConfig holds immutable governance policy locks.
 type GovernanceConfig struct {
 	InlineConfig             string
+	ForbidInlineSuppressions bool
 	RequireSuppressionReason bool
 }
 
@@ -53,6 +57,7 @@ func DefaultConfig() Config {
 		},
 		Governance: GovernanceConfig{
 			InlineConfig:             "allow",
+			ForbidInlineSuppressions: false,
 			RequireSuppressionReason: false,
 		},
 		Budgets: BudgetConfig{
@@ -63,6 +68,50 @@ func DefaultConfig() Config {
 			LineFloor:   80.0,
 			BranchFloor: 80.0,
 		},
+		CoverageEnv: make(map[string]string),
+	}
+}
+
+// FindVCSRoot walks upward from start to the nearest directory containing .git.
+// If no .git directory is found, it returns the cleaned absolute start directory.
+func FindVCSRoot(start string) string {
+	cur, _ := filepath.Abs(start)
+	if info, err := os.Stat(cur); err == nil && !info.IsDir() {
+		cur = filepath.Dir(cur)
+	}
+	dir := cur
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return cur
+		}
+		dir = parent
+	}
+}
+
+// DiscoverConfig walks upward from start to the VCS root, returning the first
+// pare.toml or .pare.toml found, or "" if none exists.
+func DiscoverConfig(start string) string {
+	cur, _ := filepath.Abs(start)
+	if info, err := os.Stat(cur); err == nil && !info.IsDir() {
+		cur = filepath.Dir(cur)
+	}
+	vcsRoot := FindVCSRoot(cur)
+	dir := cur
+	for {
+		for _, name := range []string{"pare.toml", ".pare.toml"} {
+			candidate := filepath.Join(dir, name)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				return candidate
+			}
+		}
+		if dir == vcsRoot {
+			return ""
+		}
+		dir = filepath.Dir(dir)
 	}
 }
 
@@ -122,6 +171,16 @@ func stripTOMLComment(line string) string {
 }
 
 func applyConfigKV(cfg *Config, section, key, val string) error {
+	if section == "rules.coverage.env" {
+		k := strings.Trim(key, `"`)
+		s, err := parseTOMLString(val)
+		if err != nil {
+			return err
+		}
+		cfg.CoverageEnv[k] = s
+		return nil
+	}
+
 	fullKey := key
 	if section != "" {
 		fullKey = section + "." + key
@@ -145,6 +204,12 @@ func applyConfigKV(cfg *Config, section, key, val string) error {
 			return err
 		}
 		cfg.Project.Baseline = s
+	case "project.include":
+		arr, err := parseTOMLStringArray(val)
+		if err != nil {
+			return err
+		}
+		cfg.Project.Include = arr
 	case "project.exclude":
 		arr, err := parseTOMLStringArray(val)
 		if err != nil {
@@ -157,13 +222,19 @@ func applyConfigKV(cfg *Config, section, key, val string) error {
 			return err
 		}
 		cfg.Governance.InlineConfig = s
+	case "governance.forbid_inline_suppressions":
+		b, err := strconv.ParseBool(val)
+		if err != nil {
+			return fmt.Errorf("invalid bool %q: %w", val, err)
+		}
+		cfg.Governance.ForbidInlineSuppressions = b
 	case "governance.require_suppression_reason":
 		b, err := strconv.ParseBool(val)
 		if err != nil {
 			return fmt.Errorf("invalid bool %q: %w", val, err)
 		}
 		cfg.Governance.RequireSuppressionReason = b
-	case "budgets.max_imports":
+	case "budgets.max_imports", "rules.dag.max_transitive_imports":
 		v, err := strconv.Atoi(val)
 		if err != nil {
 			return fmt.Errorf("invalid max_imports %q: %w", val, err)
@@ -175,18 +246,25 @@ func applyConfigKV(cfg *Config, section, key, val string) error {
 			return fmt.Errorf("invalid max_fan_out %q: %w", val, err)
 		}
 		cfg.Budgets.MaxFanOut = v
-	case "thresholds.line_floor":
+	case "thresholds.line_floor", "rules.coverage.project_min":
 		f, err := strconv.ParseFloat(val, 64)
 		if err != nil {
 			return fmt.Errorf("invalid line_floor %q: %w", val, err)
 		}
 		cfg.Thresholds.LineFloor = f
-	case "thresholds.branch_floor":
+	case "thresholds.branch_floor", "rules.coverage.file_min":
 		f, err := strconv.ParseFloat(val, 64)
 		if err != nil {
 			return fmt.Errorf("invalid branch_floor %q: %w", val, err)
 		}
 		cfg.Thresholds.BranchFloor = f
+	case "rules.dag.import-cycle", "rules.dag.import-budget",
+		"rules.dedup.similar-signature",
+		"rules.hygiene.assertionless-test", "rules.hygiene.generated-code",
+		"rules.coverage.project-floor", "rules.coverage.file-floor":
+		if _, err := parseTOMLString(val); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("unknown config key %q", fullKey)
 	}
