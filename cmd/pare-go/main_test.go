@@ -98,7 +98,7 @@ func TestRunCheckFlagsAndExitCodes(t *testing.T) {
 		t.Fatalf("write cov.json: %v", err)
 	}
 	out.Reset()
-	if code := run([]string{"check", "--root", cleanDir, "--coverage-only", "--coverage", covFile, "--line-floor", "100", "--branch-floor", "100"}, &out, &errBuf); code != 0 {
+	if code := run([]string{"check", "--root", cleanDir, "--coverage-only", "--coverage", covFile, "--line-floor", "100", "--branch-floor", "100", "--show-missing"}, &out, &errBuf); code != 0 {
 		t.Fatalf("expected exit 0 for coverage-only 100%%, got %d", code)
 	}
 

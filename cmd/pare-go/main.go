@@ -99,6 +99,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	covOnly := fs.Bool("coverage-only", false, "only evaluate coverage floor")
 	lineFloor := fs.Float64("line-floor", -1, "override line coverage floor (0..100)")
 	branchFloor := fs.Float64("branch-floor", -1, "override branch coverage floor (0..100)")
+	showMissing := fs.Bool("show-missing", false, "include per-file missing lines and branches in coverage failures")
 	format := fs.String("format", "json", "output format: text|json|sarif")
 	failOnWarn := fs.Bool("fail-on-warn", false, "exit 1 on strong warnings")
 	preset := fs.String("preset", "", "preset override: default|strict")
@@ -122,7 +123,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
-	applyCheckOverrides(&cfg, *forbidInline, *noBaseline, *lineFloor, *branchFloor)
+	applyCheckOverrides(&cfg, *forbidInline, *noBaseline, *showMissing, *lineFloor, *branchFloor)
 
 	var rep check.Report
 	if *covOnly {
@@ -148,12 +149,15 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func applyCheckOverrides(cfg *check.Config, forbidInline, noBaseline bool, lineFloor, branchFloor float64) {
+func applyCheckOverrides(cfg *check.Config, forbidInline, noBaseline, showMissing bool, lineFloor, branchFloor float64) {
 	if forbidInline {
 		cfg.Governance.ForbidInlineSuppressions = true
 	}
 	if noBaseline {
 		cfg.Project.Baseline = ""
+	}
+	if showMissing {
+		cfg.Thresholds.ShowMissing = true
 	}
 	if lineFloor >= 0 {
 		cfg.Thresholds.LineFloor = lineFloor

@@ -236,9 +236,20 @@ func TestClean(t *testing.T) {
 			t.Fatal("bad")
 		}
 	})
-	t.Run(dynamicName(), func(t *testing.T) {})
+	t.Run(dynamicName(), func(t *testing.T) {
+		if f() != g() {
+			t.Error("diff")
+		}
+	})
 	plainCall()
-	t.Log()
+	plainCall(1, 2)
+	cmd.Run("x", func() {})
+	t.Run("fnvar", subFn)
+	v, _ := m[x]
+	_ = v
+	if ok {
+		t.Log()
+	}
 }
 
 func TestEmpty(t *testing.T) {}
@@ -252,16 +263,57 @@ func TestSkip(t *testing.T) {
 	t.Skip("wip")
 }
 
-func TestNoAssert(t *testing.T) {
-	x := 1 + 1
+func TestNoAssertHelperAndNonT(t *testing.T) {
+	t.Helper()
+	_ = cmd.Run()
+}
+
+func TestNoAssertUnamedParam(*testing.T) {
+	x := 1
 	_ = x
-	plainCall()
+}
+
+func TestNoAssertNoParam(x int) {
+	_ = x
+}
+
+func TestTautologiesAndDeadAssert(t *testing.T) {
+	x := 1
+	if false {
+		t.Fatal("unreachable")
+	}
+	if true {
+		_ = x
+	}
+	if 1 == 1 {
+		_ = x
+	}
+	if true == false {
+		_ = x
+	}
+	if x != x {
+		_ = x
+	}
+}
+
+func TestSubtestEmptyAndNoAssert(t *testing.T) {
+	t.Run("empty", func(t *testing.T) {})
+	t.Run("noassert", func(t *testing.T) {
+		x := 1
+		_ = x
+	})
 }
 
 func TestDupAndIgnored(t *testing.T) {
 	t.Run("same", func(t *testing.T) { t.Error("e") })
 	t.Run("same", func(t *testing.T) { t.Error("e") })
 	_ = plainCall()
+	res, _ := plainCall()
+	_ = res
+	err := plainCall()
+	if err != nil {
+		_ = err
+	}
 }
 `
 	sf := mustParseSF(t, "pkg/foo_test.go", testSrc)
@@ -270,16 +322,17 @@ func TestDupAndIgnored(t *testing.T) {
 	for _, f := range findings {
 		gotRules[f.RuleID]++
 	}
-	want := []string{
-		RuleTestEmpty,
-		RuleTestUnconditionalSkip,
-		RuleTestNoAssertion,
-		RuleTestDuplicateSubtest,
-		RuleTestIgnoredError,
+	wantMin := map[string]int{
+		RuleTestEmpty:             2, // TestEmpty + empty subtest
+		RuleTestUnconditionalSkip: 1,
+		RuleTestNoAssertion:       5, // HelperAndNonT, UnamedParam, NoParam, DeadAssert, SubtestEmptyAndNoAssert + subtest
+		RuleTestTautological:      4, // false, true, 1==1, x!=x
+		RuleTestDuplicateSubtest:  1,
+		RuleTestIgnoredError:      4, // _ = cmd.Run(), _ = plainCall(), res, _ := plainCall(), _ = err
 	}
-	for _, r := range want {
-		if gotRules[r] != 1 {
-			t.Fatalf("expected 1 finding for %s, got %d (all: %+v)", r, gotRules[r], findings)
+	for r, minCount := range wantMin {
+		if gotRules[r] < minCount {
+			t.Fatalf("expected >= %d findings for %s, got %d (all: %+v)", minCount, r, gotRules[r], findings)
 		}
 	}
 

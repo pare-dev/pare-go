@@ -33,7 +33,10 @@ func TestZeroNonStdlibImports(t *testing.T) {
 				return err
 			}
 			for _, imp := range f.Imports {
-				impPath, _ := strconv.Unquote(imp.Path.Value)
+				impPath, err := strconv.Unquote(imp.Path.Value)
+				if err != nil {
+					return err
+				}
 				if strings.HasPrefix(impPath, "github.com/pare-dev/pare-go/") {
 					continue
 				}

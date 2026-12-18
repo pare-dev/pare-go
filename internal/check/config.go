@@ -45,6 +45,7 @@ type BudgetConfig struct {
 type ThresholdConfig struct {
 	LineFloor   float64
 	BranchFloor float64
+	ShowMissing bool
 }
 
 // DefaultConfig returns the zero-config defaults for pare-go.

@@ -42,7 +42,7 @@ test:
 
 cover-branch:
 	$(PARE_GO_COVER) -o $(COVER_OUT) ./...
-	$(GO) run ./cmd/pare-go check --coverage-only --coverage $(COVER_OUT) --line-floor 100 --branch-floor 100
+	$(GO) run ./cmd/pare-go check --coverage-only --coverage $(COVER_OUT) --line-floor 100 --branch-floor 100 --show-missing --format text
 
 dogfood:
 	$(GO) run ./cmd/pare-go check --fail-on-warn --format text

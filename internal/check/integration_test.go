@@ -68,9 +68,14 @@ func TestCheckCoverageIntegration(t *testing.T) {
 	if err := os.WriteFile(lowCovPath, []byte(lowCovJSON), 0o600); err != nil {
 		t.Fatalf("write low.json: %v", err)
 	}
+	cfg.Thresholds.ShowMissing = true
 	findings, err = CheckCoverage(root, lowCovPath, cfg, nil)
-	if err != nil || len(findings) != 2 {
-		t.Fatalf("expected 2 coverage floor findings, got (%+v, %v)", findings, err)
+	if err != nil || len(findings) != 2 || !strings.Contains(findings[0].Message, "int.go:[5]") || !strings.Contains(findings[1].Message, "int.go:[[5 -5]]") {
+		t.Fatalf("expected 2 coverage floor findings with missing details, got (%+v, %v)", findings, err)
+	}
+	cfg.Thresholds.ShowMissing = false
+	if findings2, err := CheckCoverage(root, lowCovPath, cfg, nil); err != nil || len(findings2) != 2 {
+		t.Fatalf("expected 2 coverage floor findings without show-missing, got (%+v, %v)", findings2, err)
 	}
 
 	// Baseline silences both
