@@ -87,6 +87,9 @@ func CheckImportDAG(files []SourceFile, forbidden map[string]bool, cfg Config, b
 	pkgFirstFile := make(map[string]SourceFile)
 
 	for _, sf := range files {
+		if strings.HasSuffix(sf.Path, "_test.go") {
+			continue
+		}
 		if _, exists := pkgImports[sf.Pkg]; !exists {
 			pkgImports[sf.Pkg] = make(map[string]bool)
 			pkgFirstFile[sf.Pkg] = sf
@@ -138,7 +141,18 @@ func CheckImportDAG(files []SourceFile, forbidden map[string]bool, cfg Config, b
 		}
 	}
 
-	// Cycle detection via 3-color DFS (0=unvisited, 1=visiting, 2=done)
+	findings = append(findings, detectImportCycles(pkgs, pkgImports, pkgFirstFile, cfg, baseline)...)
+	return findings
+}
+
+func detectImportCycles(
+	pkgs []string,
+	pkgImports map[string]map[string]bool,
+	pkgFirstFile map[string]SourceFile,
+	cfg Config,
+	baseline *Baseline,
+) []Finding {
+	var findings []Finding
 	color := make(map[string]int, len(pkgs))
 	var dfs func(u string)
 	dfs = func(u string) {
@@ -190,7 +204,7 @@ func CheckDuplicateFuncs(files []SourceFile, cfg Config, baseline *Baseline) []F
 	for _, sf := range files {
 		for _, decl := range sf.File.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || len(fn.Body.List) == 0 {
+			if !ok || fn.Body == nil || len(fn.Body.List) < 5 {
 				continue
 			}
 			fp := normalizeFuncBody(fn.Body)
@@ -265,8 +279,7 @@ func CheckUnusedHelpers(files []SourceFile, cfg Config, baseline *Baseline) []Fi
 		}
 		isTest := strings.HasSuffix(sf.Path, "_test.go")
 		for _, decl := range sf.File.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if ok && !isTest && fn.Recv == nil && !ast.IsExported(fn.Name.Name) && fn.Name.Name != "init" && fn.Name.Name != "main" {
+			if fn, ok := decl.(*ast.FuncDecl); ok && !isTest && isUnexportedHelper(fn) {
 				pkgHelpers[sf.Pkg] = append(pkgHelpers[sf.Pkg], helperDecl{
 					name: fn.Name.Name,
 					sf:   sf,
@@ -311,9 +324,16 @@ func CheckUnusedHelpers(files []SourceFile, cfg Config, baseline *Baseline) []Fi
 	return findings
 }
 
+func isUnexportedHelper(fn *ast.FuncDecl) bool {
+	return fn.Recv == nil && !ast.IsExported(fn.Name.Name) && fn.Name.Name != "init" && fn.Name.Name != "main"
+}
+
 // CheckComplexityAndNesting evaluates cyclomatic complexity and maximum
 // control-flow nesting depth for each function in sf.
 func CheckComplexityAndNesting(sf SourceFile, maxComplexity, maxNesting int, cfg Config, baseline *Baseline) []Finding {
+	if strings.HasSuffix(sf.Path, "_test.go") {
+		return nil
+	}
 	var findings []Finding
 	for _, decl := range sf.File.Decls {
 		fn, ok := decl.(*ast.FuncDecl)

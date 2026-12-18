@@ -50,7 +50,9 @@ func TestRunVersionAndUsage(t *testing.T) {
 		t.Fatalf("expected exit 2 for bad flag, got %d", code)
 	}
 	var mf multiFlag
-	_ = mf.Set("a/*")
+	if err := mf.Set("a/*"); err != nil {
+		t.Fatalf("mf.Set failed: %v", err)
+	}
 	if mf.String() != "a/*" {
 		t.Fatalf("unexpected multiFlag.String(): %q", mf.String())
 	}

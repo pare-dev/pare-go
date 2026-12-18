@@ -281,6 +281,12 @@ func f() {}
 	if b.Matches("hygiene/generated-code", "other.go", "other.go:hygiene/generated-code") {
 		t.Fatalf("expected non-match for other.go")
 	}
+	if b.Matches("hygiene/generated-code", "other.go", "gen.go:hygiene/generated-code") {
+		t.Fatalf("expected non-match when file differs but fingerprint matches")
+	}
+	if b.Matches("dag/import-cycle", "gen.go", "gen.go:hygiene/generated-code") {
+		t.Fatalf("expected non-match when ruleID differs")
+	}
 
 	if _, err := LoadBaseline(filepath.Join(t.TempDir(), "missing.json")); err == nil {
 		t.Fatalf("expected error for missing baseline")

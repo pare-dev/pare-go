@@ -107,7 +107,9 @@ func first(a int) int {
 		return helper(a + 1)
 	}
 	_ = "hello"
-	return 0
+	v1 := a + 1
+	v2 := v1 + 2
+	return v2
 }
 
 // pare: ignore dedup/similar-signature -- distinct domain helper
@@ -116,7 +118,9 @@ func second(b int) int {
 		return helper(b + 1)
 	}
 	_ = "world"
-	return 0
+	v1 := b + 1
+	v2 := v1 + 2
+	return v2
 }
 `)
 	findings := CheckDuplicateFuncs([]SourceFile{sf}, cfg, nil)

@@ -122,18 +122,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
-	if *forbidInline {
-		cfg.Governance.ForbidInlineSuppressions = true
-	}
-	if *noBaseline {
-		cfg.Project.Baseline = ""
-	}
-	if *lineFloor >= 0 {
-		cfg.Thresholds.LineFloor = *lineFloor
-	}
-	if *branchFloor >= 0 {
-		cfg.Thresholds.BranchFloor = *branchFloor
-	}
+	applyCheckOverrides(&cfg, *forbidInline, *noBaseline, *lineFloor, *branchFloor)
 
 	var rep check.Report
 	if *covOnly {
@@ -150,9 +139,33 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 
 	isStrict := *strict || *preset == "strict" || cfg.Project.Preset == "strict"
 	rep = check.FilterReport(rep, selectPats, ignorePats, isStrict)
+	if code := writeCheckReport(*format, rep, stdout, stderr); code != 0 {
+		return code
+	}
+	if rep.Summary.Errors > 0 || (*failOnWarn && rep.Summary.StrongWarnings > 0) {
+		return 1
+	}
+	return 0
+}
 
+func applyCheckOverrides(cfg *check.Config, forbidInline, noBaseline bool, lineFloor, branchFloor float64) {
+	if forbidInline {
+		cfg.Governance.ForbidInlineSuppressions = true
+	}
+	if noBaseline {
+		cfg.Project.Baseline = ""
+	}
+	if lineFloor >= 0 {
+		cfg.Thresholds.LineFloor = lineFloor
+	}
+	if branchFloor >= 0 {
+		cfg.Thresholds.BranchFloor = branchFloor
+	}
+}
+
+func writeCheckReport(format string, rep check.Report, stdout, stderr io.Writer) int {
 	var encErr error
-	switch *format {
+	switch format {
 	case "json":
 		encErr = check.EncodeReport(stdout, rep)
 	case "text":
@@ -160,15 +173,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	case "sarif":
 		encErr = check.EncodeSARIF(stdout, rep)
 	default:
-		fmt.Fprintf(stderr, "unknown format %q\n", *format)
+		fmt.Fprintf(stderr, "unknown format %q\n", format)
 		return 2
 	}
 	if encErr != nil {
 		fmt.Fprintf(stderr, "error: %v\n", encErr)
 		return 2
-	}
-	if rep.Summary.Errors > 0 || (*failOnWarn && rep.Summary.StrongWarnings > 0) {
-		return 1
 	}
 	return 0
 }

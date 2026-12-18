@@ -170,7 +170,9 @@ func TestRunPipeline(t *testing.T) {
 	if _, err := Run(root, "0.1.0", DefaultConfig(), ""); err == nil {
 		t.Fatalf("expected baseline error")
 	}
-	_ = os.Remove(filepath.Join(root, ".pare-baseline.json"))
+	if err := os.Remove(filepath.Join(root, ".pare-baseline.json")); err != nil {
+		t.Fatalf("remove baseline: %v", err)
+	}
 
 	if _, err := Run(filepath.Join(root, "missing"), "0.1.0", DefaultConfig(), ""); err == nil {
 		t.Fatalf("expected collect error for missing root")
@@ -182,7 +184,9 @@ func TestRunPipeline(t *testing.T) {
 	if _, err := Run(root, "0.1.0", DefaultConfig(), ""); err == nil {
 		t.Fatalf("expected parse error for bad.go")
 	}
-	_ = os.Remove(filepath.Join(root, "bad.go"))
+	if err := os.Remove(filepath.Join(root, "bad.go")); err != nil {
+		t.Fatalf("remove bad.go: %v", err)
+	}
 
 	if _, err := Run(root, "0.1.0", DefaultConfig(), filepath.Join(root, "no-cov.json")); err == nil {
 		t.Fatalf("expected coverage error")

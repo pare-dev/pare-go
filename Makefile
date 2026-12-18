@@ -1,4 +1,4 @@
-.PHONY: fmt vet lint test cover-branch check
+.PHONY: fmt vet lint test cover-branch dogfood check
 
 GO ?= go
 GO_TEST_FLAGS ?=
@@ -44,4 +44,7 @@ cover-branch:
 	$(PARE_GO_COVER) -o $(COVER_OUT) ./...
 	$(GO) run ./cmd/pare-go check --coverage-only --coverage $(COVER_OUT) --line-floor 100 --branch-floor 100
 
-check: fmt vet lint test cover-branch
+dogfood:
+	$(GO) run ./cmd/pare-go check --fail-on-warn --format text
+
+check: fmt vet lint test cover-branch dogfood

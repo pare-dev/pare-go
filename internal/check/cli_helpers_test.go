@@ -112,7 +112,9 @@ func TestSaveBaselineBuildMapAndAffectedTests(t *testing.T) {
 	if _, err := AffectedTests(root, []string{"a/a.go"}, DefaultConfig()); err == nil {
 		t.Fatalf("expected AffectedTests parse error")
 	}
-	_ = os.Remove(badFile)
+	if err := os.Remove(badFile); err != nil {
+		t.Fatalf("remove bad.go: %v", err)
+	}
 
 	// readFile error paths
 	origRead := readFile

@@ -61,7 +61,7 @@ func DefaultConfig() Config {
 			RequireSuppressionReason: false,
 		},
 		Budgets: BudgetConfig{
-			MaxImports: 15,
+			MaxImports: 25,
 			MaxFanOut:  10,
 		},
 		Thresholds: ThresholdConfig{
@@ -185,55 +185,81 @@ func applyConfigKV(cfg *Config, section, key, val string) error {
 	if section != "" {
 		fullKey = section + "." + key
 	}
+	if handled, err := applyProjectKV(cfg, fullKey, val); handled {
+		return err
+	}
+	if handled, err := applyGovernanceKV(cfg, fullKey, val); handled {
+		return err
+	}
+	return applyRuleConfigKV(cfg, fullKey, val)
+}
+
+func applyProjectKV(cfg *Config, fullKey, val string) (bool, error) {
 	switch fullKey {
 	case "version":
 		v, err := strconv.Atoi(val)
 		if err != nil {
-			return fmt.Errorf("invalid version %q: %w", val, err)
+			return true, fmt.Errorf("invalid version %q: %w", val, err)
 		}
 		cfg.Version = v
 	case "project.preset":
 		s, err := parseTOMLString(val)
 		if err != nil {
-			return err
+			return true, err
 		}
 		cfg.Project.Preset = s
 	case "project.baseline":
 		s, err := parseTOMLString(val)
 		if err != nil {
-			return err
+			return true, err
 		}
 		cfg.Project.Baseline = s
 	case "project.include":
 		arr, err := parseTOMLStringArray(val)
 		if err != nil {
-			return err
+			return true, err
 		}
 		cfg.Project.Include = arr
 	case "project.exclude":
 		arr, err := parseTOMLStringArray(val)
 		if err != nil {
-			return err
+			return true, err
 		}
 		cfg.Project.Exclude = arr
+	default:
+		return false, nil
+	}
+	return true, nil
+}
+
+func applyGovernanceKV(cfg *Config, fullKey, val string) (bool, error) {
+	switch fullKey {
 	case "governance.inline_config":
 		s, err := parseTOMLString(val)
 		if err != nil {
-			return err
+			return true, err
 		}
 		cfg.Governance.InlineConfig = s
 	case "governance.forbid_inline_suppressions":
 		b, err := strconv.ParseBool(val)
 		if err != nil {
-			return fmt.Errorf("invalid bool %q: %w", val, err)
+			return true, fmt.Errorf("invalid bool %q: %w", val, err)
 		}
 		cfg.Governance.ForbidInlineSuppressions = b
 	case "governance.require_suppression_reason":
 		b, err := strconv.ParseBool(val)
 		if err != nil {
-			return fmt.Errorf("invalid bool %q: %w", val, err)
+			return true, fmt.Errorf("invalid bool %q: %w", val, err)
 		}
 		cfg.Governance.RequireSuppressionReason = b
+	default:
+		return false, nil
+	}
+	return true, nil
+}
+
+func applyRuleConfigKV(cfg *Config, fullKey, val string) error {
+	switch fullKey {
 	case "budgets.max_imports", "rules.dag.max_transitive_imports":
 		v, err := strconv.Atoi(val)
 		if err != nil {

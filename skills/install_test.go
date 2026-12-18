@@ -39,6 +39,17 @@ func TestInstall(t *testing.T) {
 		t.Fatalf("second Install (skip_if_unchanged) failed: (%q, %v)", out2, err)
 	}
 
+	// Overwrite existing modified SKILL.md cleanly (Windows-safe replacement)
+	if err := os.WriteFile(wantPath, []byte("outdated skill content"), 0o644); err != nil {
+		t.Fatalf("write outdated SKILL.md: %v", err)
+	}
+	if out3, err := Install(dir, false); err != nil || out3 != wantPath {
+		t.Fatalf("overwrite Install failed: (%q, %v)", out3, err)
+	}
+	if got, err := os.ReadFile(wantPath); err != nil || !bytes.Equal(got, SkillMD) {
+		t.Fatalf("overwritten content mismatch: err=%v", err)
+	}
+
 	// Direct SKILL.md path
 	directPath := filepath.Join(t.TempDir(), "SKILL.md")
 	if out3, err := Install(directPath, false); err != nil || out3 != directPath {
