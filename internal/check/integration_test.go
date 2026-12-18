@@ -105,6 +105,68 @@ func TestCheckCoverageIntegration(t *testing.T) {
 	}
 }
 
+func TestPerFileAndGroupCoverageFloors(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{"core/a.go", "cli/b.go", "misc/c.go", "win.go"} {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		src := "package p\nfunc f() {}\n"
+		if rel == "win.go" {
+			src = "//go:build windows\n\npackage p\nfunc f() {}\n"
+		}
+		if err := os.WriteFile(full, []byte(src), 0o600); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	// core/a.go = 50% line, cli/b.go = 100%, misc/c.go = 100%, win.go = masked out
+	covJSON := `{
+		"meta": {"producer":"pare-go-cover","version":"0.1.2","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},
+		"files": {
+			"core/a.go": {"executed_lines":[2],"missing_lines":[3],"executed_branches":[[2,-2]],"missing_branches":[[3,-3]]},
+			"cli/b.go":  {"executed_lines":[2],"missing_lines":[],"executed_branches":[[2,-2]],"missing_branches":[]},
+			"misc/c.go": {"executed_lines":[2],"missing_lines":[],"executed_branches":[[2,-2]],"missing_branches":[]},
+			"win.go":    {"executed_lines":[],"missing_lines":[4],"executed_branches":[],"missing_branches":[[4,-4]]}
+		}
+	}`
+	covPath := filepath.Join(root, "coverage.json")
+	if err := os.WriteFile(covPath, []byte(covJSON), 0o600); err != nil {
+		t.Fatalf("write coverage.json: %v", err)
+	}
+
+	// 1. Groups precedence over global floor (core/* requires 90%, misc/c.go falls back to global 50%)
+	cfg := DefaultConfig()
+	cfg.Thresholds.LineFloor = 50.0
+	cfg.Thresholds.BranchFloor = 50.0
+	cfg.Thresholds.Groups = []GroupFloor{{Pattern: "core/*", LineFloor: 90.0, BranchFloor: 90.0}}
+	cfg.Thresholds.ShowMissing = true
+
+	findings, err := CheckCoverage(root, covPath, cfg, nil)
+	if err != nil || len(findings) != 1 || findings[0].RuleID != RuleCoverageFileFloor || findings[0].File != "core/a.go" || !strings.Contains(findings[0].Message, "missing lines=[3]") {
+		t.Fatalf("expected 1 group floor finding with missing details, got (%+v, %v)", findings, err)
+	}
+
+	// 1b. Same failure with ShowMissing = false and with baseline silencing
+	cfg.Thresholds.ShowMissing = false
+	if findingsNoShow, err := CheckCoverage(root, covPath, cfg, nil); err != nil || len(findingsNoShow) != 1 || strings.Contains(findingsNoShow[0].Message, "missing lines=") {
+		t.Fatalf("expected 1 group floor finding without missing details, got (%+v, %v)", findingsNoShow, err)
+	}
+	base := &Baseline{Entries: []BaselineEntry{
+		{RuleID: RuleCoverageFileFloor, File: "core/a.go", Fingerprint: "core/a.go:" + RuleCoverageFileFloor},
+	}}
+	if baselined, err := CheckCoverage(root, covPath, cfg, base); err != nil || len(baselined) != 0 {
+		t.Fatalf("expected baselined file-floor finding to be silenced, got (%+v, %v)", baselined, err)
+	}
+
+	// 2. file_min overrides groups (file_min = 40% passes all files even though group is 90%)
+	cfg.Thresholds.FileMin = 40.0
+	if findings, err := CheckCoverage(root, covPath, cfg, nil); err != nil || len(findings) != 0 {
+		t.Fatalf("expected file_min=40%% to override group=90%% and pass, got (%+v, %v)", findings, err)
+	}
+}
+
 func TestBuildAndEncodeReport(t *testing.T) {
 	findings := []Finding{
 		{RuleID: "hygiene/unused-helper", File: "b.go", Line: 10, Severity: SeverityError, Message: "m2", Fingerprint: "fp1"},

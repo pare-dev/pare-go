@@ -51,6 +51,13 @@ project-floor = "error"
 file-floor = "warn"
 project_min = 90.5
 file_min = 85.0
+groups = { "internal/*" = 90.0 }
+
+[rules.coverage.groups]
+"cmd/*" = 70.0
+
+[thresholds]
+branch_floor = 85.0
 
 [rules.coverage.env]
 "runtime.GOOS" = "linux"
@@ -74,8 +81,11 @@ file_min = 85.0
 	if cfg.Budgets.MaxImports != 20 || cfg.Budgets.MaxFanOut != 12 {
 		t.Fatalf("unexpected budgets: %+v", cfg.Budgets)
 	}
-	if cfg.Thresholds.LineFloor != 90.5 || cfg.Thresholds.BranchFloor != 85.0 {
+	if cfg.Thresholds.LineFloor != 90.5 || cfg.Thresholds.BranchFloor != 85.0 || cfg.Thresholds.FileMin != 85.0 || len(cfg.Thresholds.Groups) != 2 {
 		t.Fatalf("unexpected thresholds: %+v", cfg.Thresholds)
+	}
+	if _, err := ParseConfig(strings.NewReader("[rules.coverage]\ngroups = {}\n")); err != nil {
+		t.Fatalf("expected empty groups inline table to parse: %v", err)
 	}
 
 	// Empty array
@@ -116,7 +126,13 @@ func TestConfigParseErrors(t *testing.T) {
 		{"invalid max_imports", "[budgets]\nmax_imports = nope\n"},
 		{"invalid max_fan_out", "[budgets]\nmax_fan_out = nope\n"},
 		{"invalid line_floor", "[thresholds]\nline_floor = nope\n"},
-		{"invalid branch_floor", "[thresholds]\nbranch_floor = nope\n"},
+		{"out of range line_floor", "[thresholds]\nline_floor = 101\n"},
+		{"invalid branch_floor", "[thresholds]\nbranch_floor = -1\n"},
+		{"invalid file_min", "[rules.coverage]\nfile_min = 120\n"},
+		{"invalid groups not table", "[rules.coverage]\ngroups = []\n"},
+		{"invalid groups missing eq", "[rules.coverage]\ngroups = { bad }\n"},
+		{"invalid groups floor", "[rules.coverage]\ngroups = { core = 150 }\n"},
+		{"invalid groups section floor", "[rules.coverage.groups]\ncore = -5\n"},
 		{"invalid rule level", "[rules.dag]\nimport-cycle = 123\n"},
 		{"invalid coverage env val", "[rules.coverage.env]\n\"GOOS\" = 123\n"},
 		{"unknown key", "[project]\nunknown_key = \"x\"\n"},

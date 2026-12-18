@@ -41,10 +41,19 @@ type BudgetConfig struct {
 	MaxFanOut  int
 }
 
+// GroupFloor defines a coverage floor override for files matching Pattern.
+type GroupFloor struct {
+	Pattern     string
+	LineFloor   float64
+	BranchFloor float64
+}
+
 // ThresholdConfig holds coverage floor thresholds (0..100).
 type ThresholdConfig struct {
 	LineFloor   float64
 	BranchFloor float64
+	FileMin     float64
+	Groups      []GroupFloor
 	ShowMissing bool
 }
 
@@ -181,6 +190,9 @@ func applyConfigKV(cfg *Config, section, key, val string) error {
 		cfg.CoverageEnv[k] = s
 		return nil
 	}
+	if section == "rules.coverage.groups" {
+		return addGroupFloor(cfg, strings.Trim(key, `"`), val)
+	}
 
 	fullKey := key
 	if section != "" {
@@ -193,6 +205,47 @@ func applyConfigKV(cfg *Config, section, key, val string) error {
 		return err
 	}
 	return applyRuleConfigKV(cfg, fullKey, val)
+}
+
+func parseFloorPercent(val string) (float64, error) {
+	f, err := strconv.ParseFloat(val, 64)
+	if err != nil || f < 0 || f > 100 {
+		return 0, fmt.Errorf("invalid coverage floor %q (must be 0..100)", val)
+	}
+	return f, nil
+}
+
+func addGroupFloor(cfg *Config, pattern, val string) error {
+	f, err := parseFloorPercent(strings.TrimSpace(val))
+	if err != nil {
+		return err
+	}
+	cfg.Thresholds.Groups = append(cfg.Thresholds.Groups, GroupFloor{
+		Pattern:     pattern,
+		LineFloor:   f,
+		BranchFloor: f,
+	})
+	return nil
+}
+
+func parseTOMLInlineGroups(cfg *Config, val string) error {
+	if !strings.HasPrefix(val, "{") || !strings.HasSuffix(val, "}") {
+		return fmt.Errorf("expected inline table for groups, got %q", val)
+	}
+	inner := strings.TrimSpace(val[1 : len(val)-1])
+	if inner == "" {
+		return nil
+	}
+	for _, entry := range strings.Split(inner, ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(entry), "=")
+		if !ok {
+			return fmt.Errorf("invalid group entry %q", entry)
+		}
+		if err := addGroupFloor(cfg, strings.Trim(strings.TrimSpace(k), `"`), v); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func applyProjectKV(cfg *Config, fullKey, val string) (bool, error) {
@@ -274,17 +327,25 @@ func applyRuleConfigKV(cfg *Config, fullKey, val string) error {
 		}
 		cfg.Budgets.MaxFanOut = v
 	case "thresholds.line_floor", "rules.coverage.project_min":
-		f, err := strconv.ParseFloat(val, 64)
+		f, err := parseFloorPercent(val)
 		if err != nil {
-			return fmt.Errorf("invalid line_floor %q: %w", val, err)
+			return err
 		}
 		cfg.Thresholds.LineFloor = f
-	case "thresholds.branch_floor", "rules.coverage.file_min":
-		f, err := strconv.ParseFloat(val, 64)
+	case "thresholds.branch_floor":
+		f, err := parseFloorPercent(val)
 		if err != nil {
-			return fmt.Errorf("invalid branch_floor %q: %w", val, err)
+			return err
 		}
 		cfg.Thresholds.BranchFloor = f
+	case "rules.coverage.file_min":
+		f, err := parseFloorPercent(val)
+		if err != nil {
+			return err
+		}
+		cfg.Thresholds.FileMin = f
+	case "rules.coverage.groups":
+		return parseTOMLInlineGroups(cfg, val)
 	case "rules.dag.import-cycle", "rules.dag.import-budget",
 		"rules.dedup.similar-signature",
 		"rules.hygiene.assertionless-test", "rules.hygiene.generated-code",

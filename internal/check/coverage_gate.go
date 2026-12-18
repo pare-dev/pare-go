@@ -73,7 +73,57 @@ func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Find
 			findings = append(findings, *f)
 		}
 	}
+	if cfg.Thresholds.FileMin > 0 || len(cfg.Thresholds.Groups) > 0 {
+		findings = append(findings, evaluatePerFileFloors(fileNames, masked, cfg, baseline)...)
+	}
 	return findings, nil
+}
+
+func effectiveFileFloor(name string, cfg Config) (float64, float64) {
+	if cfg.Thresholds.FileMin > 0 {
+		return cfg.Thresholds.FileMin, cfg.Thresholds.FileMin
+	}
+	for _, g := range cfg.Thresholds.Groups {
+		if IsExcluded(name, []string{g.Pattern}) {
+			return g.LineFloor, g.BranchFloor
+		}
+	}
+	return cfg.Thresholds.LineFloor, cfg.Thresholds.BranchFloor
+}
+
+func evaluatePerFileFloors(fileNames []string, masked []coverage.MaskedFileCoverage, cfg Config, baseline *Baseline) []Finding {
+	var findings []Finding
+	for i, name := range fileNames {
+		mfc := masked[i]
+		if mfc.BuildState == coverage.False {
+			continue
+		}
+		lineFloor, branchFloor := effectiveFileFloor(name, cfg)
+		res := coverage.EvaluateFileFloor(mfc, coverage.FloorConfig{
+			LineFloor:   lineFloor,
+			BranchFloor: branchFloor,
+		})
+		if res.Passed {
+			continue
+		}
+		msg := fmt.Sprintf("file %q coverage line=%.1f%% (floor %.1f%%) branch=%.1f%% (floor %.1f%%)",
+			name, res.LinePct, lineFloor, res.BranchPct, branchFloor)
+		if cfg.Thresholds.ShowMissing {
+			msg = fmt.Sprintf("%s (missing lines=%v branches=%v)", msg, mfc.MissingLines, mfc.MissingBranches)
+		}
+		f := Finding{
+			RuleID:      RuleCoverageFileFloor,
+			File:        filepath.ToSlash(name),
+			Line:        1,
+			Severity:    SeverityError,
+			Message:     msg,
+			Fingerprint: fmt.Sprintf("%s:%s", filepath.ToSlash(name), RuleCoverageFileFloor),
+		}
+		if out := applySuppressionAndBaseline(f, nil, cfg, baseline); out != nil {
+			findings = append(findings, *out)
+		}
+	}
+	return findings
 }
 
 func buildFloorFinding(ruleID, kind string, pct, floor float64, covPath string, details []string, cfg Config, baseline *Baseline) *Finding {
