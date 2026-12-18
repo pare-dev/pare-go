@@ -4,7 +4,7 @@ GO ?= go
 GO_TEST_FLAGS ?=
 STATICCHECK ?= $(shell command -v staticcheck 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/staticcheck")
 PARE_GO_COVER ?= $(shell command -v pare-go-cover 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/pare-go-cover")
-COVER_OUT ?= /tmp/pare-go-coverage.json
+COVER_OUT ?= ./pare-go-coverage.json
 
 fmt:
 	@unformatted=$$(gofmt -l .); \

@@ -1,4 +1,6 @@
 /bin/
 /pare-go
 coverage.out
+coverage.json
+pare-go-coverage.json
 *.test
