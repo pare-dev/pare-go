@@ -1,5 +1,5 @@
 spec_repo = "https://github.com/pare-dev/pare-spec"
-spec_ref = "5d229b8"
+spec_ref = "073c44a"
 language = "go"
 tool_name = "pare-go"
 capabilities = ["dag", "dedup", "hygiene", "coverage"]
