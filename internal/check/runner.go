@@ -12,13 +12,15 @@ var readFile = os.ReadFile
 // deterministic schema-compliant Report.
 func Run(root, toolVersion string, cfg Config, covPath string) (Report, error) {
 	var baseline *Baseline
-	basePath := filepath.Join(root, filepath.FromSlash(cfg.Project.Baseline))
-	if _, err := os.Stat(basePath); err == nil {
-		b, err := LoadBaseline(basePath)
-		if err != nil {
-			return Report{}, err
+	if cfg.Project.Baseline != "" {
+		basePath := filepath.Join(root, filepath.FromSlash(cfg.Project.Baseline))
+		if _, err := os.Stat(basePath); err == nil {
+			b, err := LoadBaseline(basePath)
+			if err != nil {
+				return Report{}, err
+			}
+			baseline = b
 		}
-		baseline = b
 	}
 
 	relFiles, err := CollectGoFiles(root, cfg.Project.Exclude)

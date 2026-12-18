@@ -204,7 +204,7 @@ func TestEvilSkillInstallerEdgeCases(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("file"), 0o600); err != nil {
 		t.Fatalf("write blocker: %v", err)
 	}
-	if _, err := skills.Install(blocker); err == nil {
+	if _, err := skills.Install(blocker, false); err == nil {
 		t.Fatalf("expected error installing skill into file path")
 	}
 }
