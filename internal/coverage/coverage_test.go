@@ -15,7 +15,7 @@ func TestParseAndLoadFile(t *testing.T) {
 	validJSON := `{
 		"meta": {
 			"producer": "pare-go-cover",
-			"version": "0.1.0",
+			"version": "0.1.1",
 			"go_version": "go1.22.0",
 			"goos": "linux",
 			"goarch": "amd64"
