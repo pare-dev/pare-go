@@ -92,7 +92,7 @@ func TestRunCheckFlagsAndExitCodes(t *testing.T) {
 	}
 
 	// --coverage-only with floor overrides
-	covJSON := `{"meta":{"producer":"pare-go-cover","version":"0.1.2","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},"files":{"main.go":{"executed_lines":[2],"missing_lines":[],"executed_branches":[],"missing_branches":[]}}}`
+	covJSON := `{"meta":{"producer":"pare-go-cover","version":"0.1.3","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},"files":{"main.go":{"executed_lines":[2],"missing_lines":[],"executed_branches":[],"missing_branches":[]}}}`
 	covFile := filepath.Join(cleanDir, "cov.json")
 	if err := os.WriteFile(covFile, []byte(covJSON), 0o600); err != nil {
 		t.Fatalf("write cov.json: %v", err)

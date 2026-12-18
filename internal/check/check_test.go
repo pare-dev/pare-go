@@ -252,12 +252,16 @@ func TestSuppressionsAndBaseline(t *testing.T) {
 	src := `package p
 // pare: ignore dedup/similar-signature -- distinct domain operation
 // pare: ignore hygiene/generated-code, dag/cycle
+// pare: file-ignore hygiene/* -- file-wide wildcard suppression
 // pare: ignore INVALID_RULE_ID
 func f() {}
 `
 	sups := ParseSuppressions([]byte(src))
-	if len(sups) != 2 {
-		t.Fatalf("expected 2 suppressions, got %d: %+v", len(sups), sups)
+	if len(sups) != 3 {
+		t.Fatalf("expected 3 suppressions, got %d: %+v", len(sups), sups)
+	}
+	if !sups[2].FileScope || len(sups[2].Rules) != 1 || sups[2].Rules[0] != "hygiene/*" || sups[2].Reason != "file-wide wildcard suppression" {
+		t.Fatalf("unexpected file-ignore wildcard suppression: %+v", sups[2])
 	}
 	if sups[0].Line != 2 || len(sups[0].Rules) != 1 || sups[0].Rules[0] != "dedup/similar-signature" || sups[0].Reason != "distinct domain operation" {
 		t.Fatalf("unexpected first suppression: %+v", sups[0])

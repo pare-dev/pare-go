@@ -69,7 +69,7 @@ func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Find
 		}
 	}
 	if !res.BranchPass {
-		if f := buildFloorFinding(RuleCoverageFileFloor, "branch", res.BranchPct, cfg.Thresholds.BranchFloor, covPath, missingBranchDetails, cfg, baseline); f != nil {
+		if f := buildFloorFinding(RuleCoverageProjectFloor, "branch", res.BranchPct, cfg.Thresholds.BranchFloor, covPath, missingBranchDetails, cfg, baseline); f != nil {
 			findings = append(findings, *f)
 		}
 	}

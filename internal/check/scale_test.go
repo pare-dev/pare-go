@@ -37,7 +37,7 @@ func TestScaleLargeSyntheticModule(t *testing.T) {
 	}
 
 	covJSON := fmt.Sprintf(
-		`{"meta":{"producer":"pare-go-cover","version":"0.1.2","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},"files":{%s}}`,
+		`{"meta":{"producer":"pare-go-cover","version":"0.1.3","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},"files":{%s}}`,
 		strings.Join(covFiles, ","),
 	)
 	covPath := filepath.Join(root, "coverage.json")

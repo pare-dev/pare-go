@@ -164,6 +164,18 @@ func testHelper() {}
 	if got := CheckUnusedHelpers([]SourceFile{sf, sfTest}, cfg, base); len(got) != 0 {
 		t.Fatalf("expected 0 findings when baselined, got %+v", got)
 	}
+
+	// File-level wildcard suppression (`// pare: file-ignore hygiene/* -- ...`)
+	sfWild := mustParseSF(t, "w/w.go", `package w
+// pare: file-ignore hygiene/* -- legacy helpers
+
+func a() {}
+func b() {}
+`)
+	wildFindings := CheckUnusedHelpers([]SourceFile{sfWild}, cfg, nil)
+	if len(wildFindings) != 2 || wildFindings[0].Severity != SeverityWeakWarning || wildFindings[1].Severity != SeverityWeakWarning {
+		t.Fatalf("expected file-ignore wildcard to downgrade both helpers, got %+v", wildFindings)
+	}
 }
 
 func TestCheckComplexityAndNesting(t *testing.T) {

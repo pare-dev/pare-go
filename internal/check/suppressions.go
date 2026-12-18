@@ -23,16 +23,18 @@ const (
 	SeverityWeakWarning Severity = "note"
 )
 
-var ruleIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*/[a-z][a-z0-9-]*$`)
+var ruleIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*/(\*|[a-z][a-z0-9-]*)$`)
 
-// Suppression represents a parsed inline `// pare: ignore <rules> [-- <reason>]` directive.
+// Suppression represents a parsed inline `// pare: ignore <rules> [-- <reason>]`
+// or `// pare: file-ignore <rules> [-- <reason>]` directive.
 type Suppression struct {
-	Line   int
-	Rules  []string
-	Reason string
+	Line      int
+	FileScope bool
+	Rules     []string
+	Reason    string
 }
 
-// ParseSuppressions extracts inline pare ignore directives from Go source.
+// ParseSuppressions extracts inline pare ignore and file-ignore directives from Go source.
 func ParseSuppressions(src []byte) []Suppression {
 	var out []Suppression
 	scanner := bufio.NewScanner(bytes.NewReader(src))
@@ -40,11 +42,16 @@ func ParseSuppressions(src []byte) []Suppression {
 	for scanner.Scan() {
 		lineNum++
 		line := scanner.Text()
-		idx := strings.Index(line, "// pare: ignore ")
-		if idx < 0 {
+		fileScope := false
+		var body string
+		if idx := strings.Index(line, "// pare: file-ignore "); idx >= 0 {
+			fileScope = true
+			body = strings.TrimSpace(line[idx+len("// pare: file-ignore "):])
+		} else if idx := strings.Index(line, "// pare: ignore "); idx >= 0 {
+			body = strings.TrimSpace(line[idx+len("// pare: ignore "):])
+		} else {
 			continue
 		}
-		body := strings.TrimSpace(line[idx+len("// pare: ignore "):])
 		rulesPart, reason, hasReason := strings.Cut(body, "--")
 		if hasReason {
 			reason = strings.TrimSpace(reason)
@@ -60,9 +67,10 @@ func ParseSuppressions(src []byte) []Suppression {
 			continue
 		}
 		out = append(out, Suppression{
-			Line:   lineNum,
-			Rules:  rules,
-			Reason: reason,
+			Line:      lineNum,
+			FileScope: fileScope,
+			Rules:     rules,
+			Reason:    reason,
 		})
 	}
 	return out

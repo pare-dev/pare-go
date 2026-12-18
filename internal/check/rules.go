@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,11 +65,11 @@ func applySuppressionAndBaseline(f Finding, sups []Suppression, cfg Config, base
 		return &f
 	}
 	for _, s := range sups {
-		if s.Line != f.Line && s.Line != f.Line-1 && s.Line != 1 {
+		if !s.FileScope && s.Line != f.Line && s.Line != f.Line-1 && s.Line != 1 {
 			continue
 		}
 		for _, r := range s.Rules {
-			if r == f.RuleID {
+			if matched, _ := path.Match(r, f.RuleID); matched {
 				f.Severity = SuppressionSeverity(s.Reason, cfg.Governance.RequireSuppressionReason)
 				f.Reason = s.Reason
 				f.Suppressed = f.Severity != SeverityError

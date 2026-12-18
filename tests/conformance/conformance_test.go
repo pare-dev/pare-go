@@ -44,8 +44,13 @@ func TestSuppressionVisibilityConformance(t *testing.T) {
 		t.Fatalf("unmarshal suppression-visibility.json: %v", err)
 	}
 	for _, tc := range suite.Cases {
-		// Convert Python `# pare:` comment prefix to Go `// pare:` prefix
-		goDirective := strings.Replace(tc.Directive, "# pare:", "// pare:", 1)
+		// Convert bare `pare:` or Python `# pare:` comment prefix to Go `// pare:` prefix
+		goDirective := tc.Directive
+		if strings.HasPrefix(goDirective, "pare:") {
+			goDirective = "// " + goDirective
+		} else {
+			goDirective = strings.Replace(goDirective, "# pare:", "// pare:", 1)
+		}
 		sups := check.ParseSuppressions([]byte(goDirective + "\n"))
 		if len(sups) != 1 {
 			t.Fatalf("case %s: expected 1 suppression, got %d", tc.ID, len(sups))

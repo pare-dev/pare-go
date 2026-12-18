@@ -25,7 +25,7 @@ func TestCheckCoverageIntegration(t *testing.T) {
 	covJSON := `{
 		"meta": {
 			"producer": "pare-go-cover",
-			"version": "0.1.2",
+			"version": "0.1.3",
 			"go_version": "go1.27.0",
 			"goos": "linux",
 			"goarch": "amd64",
@@ -70,8 +70,8 @@ func TestCheckCoverageIntegration(t *testing.T) {
 	}
 	cfg.Thresholds.ShowMissing = true
 	findings, err = CheckCoverage(root, lowCovPath, cfg, nil)
-	if err != nil || len(findings) != 2 || !strings.Contains(findings[0].Message, "int.go:[5]") || !strings.Contains(findings[1].Message, "int.go:[[5 -5]]") {
-		t.Fatalf("expected 2 coverage floor findings with missing details, got (%+v, %v)", findings, err)
+	if err != nil || len(findings) != 2 || findings[0].RuleID != RuleCoverageProjectFloor || findings[1].RuleID != RuleCoverageProjectFloor || !strings.Contains(findings[0].Message, "int.go:[5]") || !strings.Contains(findings[1].Message, "int.go:[[5 -5]]") {
+		t.Fatalf("expected 2 project-floor findings with missing details, got (%+v, %v)", findings, err)
 	}
 	cfg.Thresholds.ShowMissing = false
 	if findings2, err := CheckCoverage(root, lowCovPath, cfg, nil); err != nil || len(findings2) != 2 {
@@ -81,7 +81,6 @@ func TestCheckCoverageIntegration(t *testing.T) {
 	// Baseline silences both
 	base := &Baseline{Entries: []BaselineEntry{
 		{RuleID: RuleCoverageProjectFloor, File: filepath.ToSlash(lowCovPath), Fingerprint: filepath.ToSlash(lowCovPath) + ":" + RuleCoverageProjectFloor},
-		{RuleID: RuleCoverageFileFloor, File: filepath.ToSlash(lowCovPath), Fingerprint: filepath.ToSlash(lowCovPath) + ":" + RuleCoverageFileFloor},
 	}}
 	if findings, err := CheckCoverage(root, lowCovPath, cfg, base); err != nil || len(findings) != 0 {
 		t.Fatalf("expected 0 findings when baselined, got (%+v, %v)", findings, err)
@@ -123,7 +122,7 @@ func TestPerFileAndGroupCoverageFloors(t *testing.T) {
 
 	// core/a.go = 50% line, cli/b.go = 100%, misc/c.go = 100%, win.go = masked out
 	covJSON := `{
-		"meta": {"producer":"pare-go-cover","version":"0.1.2","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},
+		"meta": {"producer":"pare-go-cover","version":"0.1.3","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},
 		"files": {
 			"core/a.go": {"executed_lines":[2],"missing_lines":[3],"executed_branches":[[2,-2]],"missing_branches":[[3,-3]]},
 			"cli/b.go":  {"executed_lines":[2],"missing_lines":[],"executed_branches":[[2,-2]],"missing_branches":[]},
@@ -217,7 +216,7 @@ func TestRunPipeline(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".pare-baseline.json"), []byte(`{"entries":[]}`), 0o600); err != nil {
 		t.Fatalf("write baseline: %v", err)
 	}
-	covJSON := `{"meta":{"producer":"pare-go-cover","version":"0.1.2","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},"files":{"gen.go":{"executed_lines":[3],"missing_lines":[],"executed_branches":[],"missing_branches":[]}}}`
+	covJSON := `{"meta":{"producer":"pare-go-cover","version":"0.1.3","go_version":"go1.27.0","goos":"linux","goarch":"amd64"},"files":{"gen.go":{"executed_lines":[3],"missing_lines":[],"executed_branches":[],"missing_branches":[]}}}`
 	if err := os.WriteFile(filepath.Join(root, "coverage.json"), []byte(covJSON), 0o600); err != nil {
 		t.Fatalf("write coverage.json: %v", err)
 	}
