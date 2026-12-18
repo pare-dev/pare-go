@@ -1,6 +1,7 @@
 .PHONY: fmt vet lint test cover-branch check
 
 GO ?= go
+GO_TEST_FLAGS ?=
 STATICCHECK ?= $(shell command -v staticcheck 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/staticcheck")
 PARE_GO_COVER ?= $(shell command -v pare-go-cover 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/pare-go-cover")
 COVER_OUT ?= /tmp/pare-go-coverage.json
@@ -20,7 +21,7 @@ lint:
 	$(STATICCHECK) ./...
 
 test:
-	@out=$$($(GO) test -v -cover ./...); \
+	@out=$$($(GO) test $(GO_TEST_FLAGS) -v -cover ./...); \
 	status=$$?; \
 	echo "$$out"; \
 	if [ $$status -ne 0 ]; then exit $$status; fi; \

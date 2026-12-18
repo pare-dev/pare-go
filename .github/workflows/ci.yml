@@ -24,24 +24,11 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Check formatting
-        shell: bash
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "Unformatted files:"
-            echo "$unformatted"
-            exit 1
-          fi
-
-      - name: Run go vet
-        run: go vet ./...
-
       - name: Install staticcheck
         run: go install honnef.co/go/tools/cmd/staticcheck@latest
 
-      - name: Run staticcheck
-        run: staticcheck ./...
+      - name: Run fmt, vet, and lint
+        run: make fmt vet lint
 
   test:
     runs-on: ${{ matrix.os }}
@@ -66,12 +53,8 @@ jobs:
           go-version: ${{ matrix.go-version }}
           cache: false
 
-      - name: Run tests
-        run: |
-          go test -race -cover -coverprofile=cover.out ./...
-          total=$(go tool cover -func=cover.out | awk '/^total:/ {print $3}')
-          echo "Total coverage: $total"
-          if [ "$total" != "100.0%" ]; then
-            echo "Expected 100.0% coverage, got $total"
-            exit 1
-          fi
+      - name: Install pare-go-cover
+        run: go install github.com/pare-dev/pare-go-cover/cmd/pare-go-cover@latest
+
+      - name: Run tests and branch coverage
+        run: make test cover-branch GO_TEST_FLAGS=-race
