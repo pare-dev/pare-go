@@ -33,7 +33,7 @@ test:
 
 cover-branch:
 	$(PARE_GO_COVER) -o $(COVER_OUT) ./...
-	@if grep -E '"missing_(lines|branches)": \[[^]]' $(COVER_OUT); then \
+	@if grep -E '"missing_(lines|branches)": \[([^]]|$$)' $(COVER_OUT); then \
 		echo "Missing lines or branches found in $(COVER_OUT)"; \
 		exit 1; \
 	fi
