@@ -1,0 +1,294 @@
+package check
+
+import "testing"
+
+func mustParseSF(t *testing.T, path, src string) SourceFile {
+	t.Helper()
+	sf, err := ParseSourceFile(path, []byte(src))
+	if err != nil {
+		t.Fatalf("ParseSourceFile(%s): %v", path, err)
+	}
+	return sf
+}
+
+func TestParseSourceFileError(t *testing.T) {
+	if _, err := ParseSourceFile("readme.md", []byte("# hi")); err == nil {
+		t.Fatalf("expected error for non-.go file")
+	}
+}
+
+func TestCheckImportDAG(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Budgets.MaxImports = 2
+
+	// Clean case
+	sfClean := mustParseSF(t, "clean/a.go", `package clean
+import "fmt"
+var _ = fmt.Sprint
+`)
+	if got := CheckImportDAG([]SourceFile{sfClean}, map[string]bool{"unsafe": true}, cfg, nil); len(got) != 0 {
+		t.Fatalf("expected 0 findings for clean DAG, got %+v", got)
+	}
+
+	// Forbidden import, import budget, and import cycle (a -> b -> a, plus a -> c -> b)
+	sfA := mustParseSF(t, "a/a.go", `// pare: ignore dag/import-budget -- legacy package
+package a
+import (
+	"b"
+	"c"
+	"fmt"
+	// pare: ignore dag/forbidden-import -- ffi boundary
+	"unsafe"
+)
+var _ = fmt.Sprint
+`)
+	sfA2 := mustParseSF(t, "a/a2.go", `package a
+import "fmt"
+var _ = fmt.Println
+`)
+	sfB := mustParseSF(t, "b/b.go", `package b
+import "a"
+`)
+	sfC := mustParseSF(t, "c/c.go", `package c
+import "b"
+`)
+
+	findings := CheckImportDAG([]SourceFile{sfA, sfA2, sfB, sfC}, map[string]bool{"unsafe": true}, cfg, nil)
+	counts := map[string]int{}
+	for _, f := range findings {
+		counts[f.RuleID]++
+		if f.RuleID == RuleForbiddenImport && f.Severity != SeverityWeakWarning {
+			t.Fatalf("expected WeakWarning for suppressed forbidden import, got %+v", f)
+		}
+		if f.RuleID == RuleImportBudget && f.Severity != SeverityWeakWarning {
+			t.Fatalf("expected WeakWarning for suppressed import budget, got %+v", f)
+		}
+	}
+	if counts[RuleForbiddenImport] != 1 || counts[RuleImportBudget] != 1 || counts[RuleImportCycle] != 1 {
+		t.Fatalf("unexpected DAG finding counts: %+v (findings: %+v)", counts, findings)
+	}
+
+	// Baseline silences all 3
+	base := &Baseline{Entries: []BaselineEntry{
+		{RuleID: RuleForbiddenImport, File: "a/a.go", Fingerprint: "a/a.go:dag/forbidden-import:unsafe"},
+		{RuleID: RuleImportBudget, File: "a/a.go", Fingerprint: "a/a.go:dag/import-budget:a"},
+		{RuleID: RuleImportCycle, File: "b/b.go", Fingerprint: "b/b.go:dag/import-cycle:b->a"},
+	}}
+	if got := CheckImportDAG([]SourceFile{sfA, sfB, sfC}, map[string]bool{"unsafe": true}, cfg, base); len(got) != 0 {
+		t.Fatalf("expected 0 findings when baselined, got %+v", got)
+	}
+
+	// Suppression on unrelated rule or distant line does not downgrade
+	sfUnrelated := mustParseSF(t, "u/u.go", `package u
+// pare: ignore hygiene/unused-helper -- other rule
+import "unsafe"
+
+// pare: ignore dag/forbidden-import -- too far below
+var _ = 1
+`)
+	cfgNoBudget := cfg
+	cfgNoBudget.Budgets.MaxImports = 0
+	got := CheckImportDAG([]SourceFile{sfUnrelated}, map[string]bool{"unsafe": true}, cfgNoBudget, nil)
+	if len(got) != 1 || got[0].Severity != SeverityError {
+		t.Fatalf("expected Error when suppression does not match rule, got %+v", got)
+	}
+}
+
+func TestCheckDuplicateFuncs(t *testing.T) {
+	cfg := DefaultConfig()
+	sf := mustParseSF(t, "dup/dup.go", `package dup
+
+var x = 1
+
+func empty() {}
+
+func first(a int) int {
+	if a > 0 {
+		return helper(a + 1)
+	}
+	_ = "hello"
+	return 0
+}
+
+// pare: ignore dedup/similar-signature -- distinct domain helper
+func second(b int) int {
+	if b > 0 {
+		return helper(b + 1)
+	}
+	_ = "world"
+	return 0
+}
+`)
+	findings := CheckDuplicateFuncs([]SourceFile{sf}, cfg, nil)
+	if len(findings) != 1 || findings[0].RuleID != RuleDuplicateFunc || findings[0].Severity != SeverityWeakWarning {
+		t.Fatalf("expected 1 WeakWarning duplicate finding, got %+v", findings)
+	}
+
+	// Baseline silences duplicate
+	base := &Baseline{Entries: []BaselineEntry{
+		{RuleID: RuleDuplicateFunc, File: "dup/dup.go", Fingerprint: "dup/dup.go:dedup/similar-signature:second"},
+	}}
+	if got := CheckDuplicateFuncs([]SourceFile{sf}, cfg, base); len(got) != 0 {
+		t.Fatalf("expected 0 findings when baselined, got %+v", got)
+	}
+}
+
+func TestCheckUnusedHelpers(t *testing.T) {
+	cfg := DefaultConfig()
+	sf := mustParseSF(t, "h/h.go", `package h
+
+func init() {}
+func main() { usedHelper() }
+func Exported() {}
+func usedHelper() {}
+
+// pare: ignore hygiene/unused-helper -- kept for build tag
+func unusedHelper() {}
+`)
+	sfTest := mustParseSF(t, "h/h_test.go", `package h
+func testHelper() {}
+`)
+
+	findings := CheckUnusedHelpers([]SourceFile{sf, sfTest}, cfg, nil)
+	if len(findings) != 1 || findings[0].RuleID != RuleUnusedHelper || findings[0].Severity != SeverityWeakWarning {
+		t.Fatalf("expected 1 WeakWarning unused helper finding, got %+v", findings)
+	}
+
+	base := &Baseline{Entries: []BaselineEntry{
+		{RuleID: RuleUnusedHelper, File: "h/h.go", Fingerprint: "h/h.go:hygiene/unused-helper:unusedHelper"},
+	}}
+	if got := CheckUnusedHelpers([]SourceFile{sf, sfTest}, cfg, base); len(got) != 0 {
+		t.Fatalf("expected 0 findings when baselined, got %+v", got)
+	}
+}
+
+func TestCheckComplexityAndNesting(t *testing.T) {
+	cfg := DefaultConfig()
+	sf := mustParseSF(t, "c/c.go", `package c
+
+var v = 1
+
+func simple() int { return 1 }
+
+func complexAndDeep(xs []int, a, b bool) int {
+	for i := 0; i < len(xs); i++ {
+		for _, x := range xs {
+			if a && (b || x > 0) {
+				switch x {
+				case 1:
+					return 1
+				default:
+					return 0
+				}
+			}
+			if b {
+				return 2
+			}
+		}
+	}
+	return 0
+}
+`)
+	findings := CheckComplexityAndNesting(sf, 4, 2, cfg, nil)
+	if len(findings) != 2 {
+		t.Fatalf("expected 2 findings (complexity + nesting), got %+v", findings)
+	}
+	if findings[0].RuleID != RuleComplexity || findings[1].RuleID != RuleNesting {
+		t.Fatalf("unexpected rule IDs: %+v", findings)
+	}
+
+	// Baseline silences both
+	base := &Baseline{Entries: []BaselineEntry{
+		{RuleID: RuleComplexity, File: "c/c.go", Fingerprint: "c/c.go:hygiene/max-complexity:complexAndDeep"},
+		{RuleID: RuleNesting, File: "c/c.go", Fingerprint: "c/c.go:hygiene/max-nesting:complexAndDeep"},
+	}}
+	if got := CheckComplexityAndNesting(sf, 4, 2, cfg, base); len(got) != 0 {
+		t.Fatalf("expected 0 findings when baselined, got %+v", got)
+	}
+}
+
+func TestCheckTestHygiene(t *testing.T) {
+	cfg := DefaultConfig()
+
+	// Non-test file is skipped
+	nonTest := mustParseSF(t, "pkg/foo.go", "package pkg\nfunc TestFake() {}\n")
+	if got := CheckTestHygiene(nonTest, cfg, nil); len(got) != 0 {
+		t.Fatalf("expected 0 findings for non-test file, got %+v", got)
+	}
+
+	testSrc := `package pkg
+
+import "testing"
+
+func helper() {}
+
+func TestClean(t *testing.T) {
+	x := 1
+	_ = x
+	a, b := 1, 2
+	_, _ = a, b
+	t.Run("ok", func(t *testing.T) {
+		if x != 1 {
+			t.Fatal("bad")
+		}
+	})
+	t.Run(dynamicName(), func(t *testing.T) {})
+	plainCall()
+	t.Log()
+}
+
+func TestEmpty(t *testing.T) {}
+
+func TestSkip(t *testing.T) {
+	var ch chan int
+	<-ch
+	x := 1
+	_ = x
+	plainCall()
+	t.Skip("wip")
+}
+
+func TestNoAssert(t *testing.T) {
+	x := 1 + 1
+	_ = x
+	plainCall()
+}
+
+func TestDupAndIgnored(t *testing.T) {
+	t.Run("same", func(t *testing.T) { t.Error("e") })
+	t.Run("same", func(t *testing.T) { t.Error("e") })
+	_ = plainCall()
+}
+`
+	sf := mustParseSF(t, "pkg/foo_test.go", testSrc)
+	findings := CheckTestHygiene(sf, cfg, nil)
+	gotRules := map[string]int{}
+	for _, f := range findings {
+		gotRules[f.RuleID]++
+	}
+	want := []string{
+		RuleTestEmpty,
+		RuleTestUnconditionalSkip,
+		RuleTestNoAssertion,
+		RuleTestDuplicateSubtest,
+		RuleTestIgnoredError,
+	}
+	for _, r := range want {
+		if gotRules[r] != 1 {
+			t.Fatalf("expected 1 finding for %s, got %d (all: %+v)", r, gotRules[r], findings)
+		}
+	}
+
+	// Baseline silences all 5 findings
+	var entries []BaselineEntry
+	for _, f := range findings {
+		entries = append(entries, BaselineEntry{
+			RuleID:      f.RuleID,
+			File:        f.File,
+			Fingerprint: f.Fingerprint,
+		})
+	}
+	if got := CheckTestHygiene(sf, cfg, &Baseline{Entries: entries}); len(got) != 0 {
+		t.Fatalf("expected 0 findings when all baselined, got %+v", got)
+	}
+}
