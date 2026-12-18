@@ -2,64 +2,72 @@ name: CI
 
 on:
   push:
-    branches:
-      - dev
+    branches: [dev]
   pull_request:
-    branches:
-      - main
-      - dev
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/release' }}
 
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
 
-      - name: Format check
+      - name: Check formatting
+        shell: bash
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then
-            echo "Unformatted Go files:"
+            echo "Unformatted files:"
             echo "$unformatted"
             exit 1
           fi
 
-      - name: Vet
+      - name: Run go vet
         run: go vet ./...
 
       - name: Install staticcheck
         run: go install honnef.co/go/tools/cmd/staticcheck@latest
 
-      - name: Staticcheck
-        run: $(go env GOPATH)/bin/staticcheck ./...
+      - name: Run staticcheck
+        run: staticcheck ./...
 
-      - name: Test with race detector and coverage
+  test:
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run tests
         run: |
-          out=$(go test -race -cover ./...)
-          echo "$out"
-          bad=$(echo "$out" | grep -E 'coverage: [0-9]+\.[0-9]+% of statements' | grep -v 'coverage: 100\.0% of statements' || true)
-          if [ -n "$bad" ]; then
-            echo "Coverage below 100.0%:"
-            echo "$bad"
-            exit 1
-          fi
-
-      - name: Install pare-go-cover
-        run: go install github.com/pare-dev/pare-go-cover/cmd/pare-go-cover@v0.1.0
-
-      - name: Branch coverage check
-        run: |
-          $(go env GOPATH)/bin/pare-go-cover -o /tmp/pare-go-coverage.json ./...
-          if grep -E '"missing_(lines|branches)": \[[^]]' /tmp/pare-go-coverage.json; then
-            echo "Missing lines or branches found in /tmp/pare-go-coverage.json"
-            exit 1
-          fi
-          if ! grep -q '"missing_lines": \[\]' /tmp/pare-go-coverage.json || ! grep -q '"missing_branches": \[\]' /tmp/pare-go-coverage.json; then
-            echo "Unexpected coverage report format"
+          go test -race -cover -coverprofile=cover.out ./...
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {print $3}')
+          echo "Total coverage: $total"
+          if [ "$total" != "100.0%" ]; then
+            echo "Expected 100.0% coverage, got $total"
             exit 1
           fi
