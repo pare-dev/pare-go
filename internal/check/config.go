@@ -103,6 +103,9 @@ func ParseConfig(r io.Reader) (Config, error) {
 			return Config{}, fmt.Errorf("line %d: %w", lineNum, err)
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return Config{}, fmt.Errorf("scan config: %w", err)
+	}
 	return cfg, nil
 }
 

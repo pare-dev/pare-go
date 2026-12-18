@@ -1,12 +1,19 @@
 package check
 
 import (
+	"errors"
 	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+type errReader struct{}
+
+func (errReader) Read([]byte) (int, error) {
+	return 0, errors.New("read failed")
+}
 
 func TestConfigParseAndLoad(t *testing.T) {
 	tomlData := `
@@ -95,6 +102,9 @@ func TestConfigParseErrors(t *testing.T) {
 				t.Fatalf("expected error for %q, got nil", tc.name)
 			}
 		})
+	}
+	if _, err := ParseConfig(errReader{}); err == nil {
+		t.Fatalf("expected scanner error from errReader")
 	}
 }
 

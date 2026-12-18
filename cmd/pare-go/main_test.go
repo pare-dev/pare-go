@@ -119,3 +119,39 @@ func TestRunCheckExitCodes(t *testing.T) {
 		t.Fatalf("expected exit 2 for stdout encode error, got %d", code)
 	}
 }
+
+func TestRunInstallSkill(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	dir := t.TempDir()
+	if code := run([]string{"install-skill", "--dir", dir}, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "SKILL.md") {
+		t.Fatalf("expected exit 0, got code=%d out=%q err=%q", code, out.String(), errBuf.String())
+	}
+	if code := run([]string{"install-skill", "--bad-flag"}, &out, &errBuf); code != 2 {
+		t.Fatalf("expected exit 2 for bad flag, got %d", code)
+	}
+
+	// Default dir via userHomeDir
+	origHome := userHomeDir
+	defer func() { userHomeDir = origHome }()
+	homeDir := t.TempDir()
+	userHomeDir = func() (string, error) { return homeDir, nil }
+	out.Reset()
+	if code := run([]string{"install-skill"}, &out, &errBuf); code != 0 {
+		t.Fatalf("expected exit 0 for default home dir, got %d", code)
+	}
+
+	// userHomeDir error
+	userHomeDir = func() (string, error) { return "", errors.New("no home") }
+	if code := run([]string{"install-skill"}, &out, &errBuf); code != 2 {
+		t.Fatalf("expected exit 2 when userHomeDir fails, got %d", code)
+	}
+
+	// Install error (file blocking dir)
+	blocker := filepath.Join(dir, "file")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatalf("write blocker: %v", err)
+	}
+	if code := run([]string{"install-skill", "--dir", blocker}, &out, &errBuf); code != 2 {
+		t.Fatalf("expected exit 2 when Install fails, got %d", code)
+	}
+}

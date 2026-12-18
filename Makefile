@@ -3,6 +3,7 @@
 GO ?= go
 GO_TEST_FLAGS ?=
 STATICCHECK ?= $(shell command -v staticcheck 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/staticcheck")
+GOPLS ?= $(shell command -v gopls 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/gopls")
 PARE_GO_COVER ?= $(shell command -v pare-go-cover 2>/dev/null || echo "$$($(GO) env GOPATH)/bin/pare-go-cover")
 COVER_OUT ?= ./pare-go-coverage.json
 
@@ -19,6 +20,13 @@ vet:
 
 lint:
 	$(STATICCHECK) ./...
+	@if [ -x "$(GOPLS)" ]; then \
+		out=$$($(GOPLS) check $$(find . -name '*.go' -not -path './.git/*')); \
+		if [ -n "$$out" ]; then \
+			echo "$$out"; \
+			exit 1; \
+		fi; \
+	fi
 
 test:
 	@out=$$($(GO) test $(GO_TEST_FLAGS) -v -cover ./...); \

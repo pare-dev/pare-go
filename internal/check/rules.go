@@ -148,7 +148,8 @@ func CheckImportDAG(files []SourceFile, forbidden map[string]bool, cfg Config, b
 			if _, internal := pkgImports[v]; !internal {
 				continue
 			}
-			if color[v] == 1 {
+			switch color[v] {
+			case 1:
 				key := u + "->" + v
 				sf := pkgFirstFile[u]
 				f := Finding{
@@ -162,7 +163,7 @@ func CheckImportDAG(files []SourceFile, forbidden map[string]bool, cfg Config, b
 				if res := applySuppressionAndBaseline(f, sf.Suppressions, cfg, baseline); res != nil {
 					findings = append(findings, *res)
 				}
-			} else if color[v] == 0 {
+			case 0:
 				dfs(v)
 			}
 		}
@@ -221,12 +222,15 @@ func normalizeFuncBody(body *ast.BlockStmt) string {
 			if v.Kind == token.STRING {
 				b.WriteString("STR;")
 			} else {
-				b.WriteString(v.Value + ";")
+				b.WriteString(v.Value)
+				b.WriteByte(';')
 			}
 		case *ast.Ident:
 			b.WriteString("ID;")
 		case *ast.BinaryExpr:
-			b.WriteString("BIN:" + v.Op.String() + ";")
+			b.WriteString("BIN:")
+			b.WriteString(v.Op.String())
+			b.WriteByte(';')
 		case *ast.ReturnStmt:
 			b.WriteString("RET;")
 		case *ast.IfStmt:
