@@ -59,13 +59,17 @@ func Run(root, toolVersion string, cfg Config, covPath string) (Report, error) {
 			covPath = defaultCov
 		}
 	}
+	var covSummary *CoverageSummary
 	if covPath != "" {
-		covFindings, err := CheckCoverage(root, covPath, cfg, baseline)
+		covFindings, summary, err := CheckCoverageWithSummary(root, covPath, cfg, baseline)
 		if err != nil {
 			return Report{}, err
 		}
 		findings = append(findings, covFindings...)
+		covSummary = summary
 	}
 
-	return BuildReport(toolVersion, findings), nil
+	rep := BuildReport(toolVersion, findings)
+	rep.CoverageSummary = covSummary
+	return rep, nil
 }

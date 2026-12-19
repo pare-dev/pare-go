@@ -101,6 +101,14 @@ func TestRunCheckFlagsAndExitCodes(t *testing.T) {
 	if code := run([]string{"check", "--root", cleanDir, "--coverage-only", "--coverage", covFile, "--line-floor", "100", "--branch-floor", "100", "--show-missing"}, &out, &errBuf); code != 0 {
 		t.Fatalf("expected exit 0 for coverage-only 100%%, got %d", code)
 	}
+	var covRep check.Report
+	if err := json.Unmarshal(out.Bytes(), &covRep); err != nil || covRep.CoverageSummary == nil || len(covRep.CoverageSummary.Files) != 1 || covRep.CoverageSummary.LinePercent != 100 {
+		t.Fatalf("expected default coverage_summary in JSON even when passing, got %q (err=%v)", out.String(), err)
+	}
+	out.Reset()
+	if code := run([]string{"check", "--root", cleanDir, "--coverage", covFile, "--format", "text"}, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "Coverage summary:") || !strings.Contains(out.String(), "TOTAL:") {
+		t.Fatalf("expected default Coverage summary in text mode, got code=%d out=%q", code, out.String())
+	}
 
 	// Policy error + --forbid-inline + --no-baseline + --select + --ignore + --fail-on-warn + --strict
 	badDir := t.TempDir()

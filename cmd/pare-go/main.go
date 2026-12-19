@@ -127,9 +127,10 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 
 	var rep check.Report
 	if *covOnly {
-		findings, covErr := check.CheckCoverage(targetRoot, *covPath, cfg, nil)
+		findings, summary, covErr := check.CheckCoverageWithSummary(targetRoot, *covPath, cfg, nil)
 		err = covErr
 		rep = check.BuildReport(version, findings)
+		rep.CoverageSummary = summary
 	} else {
 		rep, err = check.Run(targetRoot, version, cfg, *covPath)
 	}

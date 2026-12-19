@@ -19,8 +19,38 @@ func EncodeText(w io.Writer, rep Report) error {
 			return err
 		}
 	}
+	if rep.CoverageSummary != nil {
+		if err := writeCoverageSummaryText(w, rep.CoverageSummary); err != nil {
+			return err
+		}
+	}
 	_, err := fmt.Fprintf(w, "summary: errors=%d strong_warnings=%d weak_warnings=%d\n",
 		rep.Summary.Errors, rep.Summary.StrongWarnings, rep.Summary.WeakWarnings)
+	return err
+}
+
+func writeCoverageSummaryText(w io.Writer, cov *CoverageSummary) error {
+	if _, err := fmt.Fprintln(w, "Coverage summary:"); err != nil {
+		return err
+	}
+	for _, f := range cov.Files {
+		missing := ""
+		if len(f.UncoveredLines) > 0 {
+			nums := make([]string, len(f.UncoveredLines))
+			for i, n := range f.UncoveredLines {
+				nums[i] = strconv.Itoa(n)
+			}
+			missing = " | uncovered lines: " + strings.Join(nums, ", ")
+		}
+		if _, err := fmt.Fprintf(w, "  %s: lines %d/%d (%.1f%%), branches %d/%d (%.1f%%)%s\n",
+			f.File, f.LinesCovered, f.LinesTotal, f.LinePercent,
+			f.BranchesCovered, f.BranchesTotal, f.BranchPercent, missing); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(w, "  TOTAL: lines %d/%d (%.1f%%), branches %d/%d (%.1f%%)\n",
+		cov.LinesCovered, cov.LinesTotal, cov.LinePercent,
+		cov.BranchesCovered, cov.BranchesTotal, cov.BranchPercent)
 	return err
 }
 
@@ -95,11 +125,12 @@ func EncodeSARIF(w io.Writer, rep Report) error {
 // to errors) to rep, returning a new Report with recomputed Summary.
 func FilterReport(rep Report, selectPats, ignorePats []string, strict bool) Report {
 	out := Report{
-		SchemaVersion: rep.SchemaVersion,
-		Tool:          rep.Tool,
-		ToolVersion:   rep.ToolVersion,
-		SpecRef:       rep.SpecRef,
-		Diagnostics:   make([]Diagnostic, 0, len(rep.Diagnostics)),
+		SchemaVersion:   rep.SchemaVersion,
+		Tool:            rep.Tool,
+		ToolVersion:     rep.ToolVersion,
+		SpecRef:         rep.SpecRef,
+		Diagnostics:     make([]Diagnostic, 0, len(rep.Diagnostics)),
+		CoverageSummary: rep.CoverageSummary,
 	}
 	for _, d := range rep.Diagnostics {
 		if len(selectPats) > 0 && !matchesAny(d.RuleID, selectPats) {

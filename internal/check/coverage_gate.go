@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,9 +22,16 @@ const (
 // three-valued build-tag and GOOS/GOARCH/build_tags masking from meta, and
 // evaluates the configured line and branch coverage floors.
 func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Finding, error) {
+	findings, _, err := CheckCoverageWithSummary(root, covPath, cfg, baseline)
+	return findings, err
+}
+
+// CheckCoverageWithSummary behaves like CheckCoverage and also returns the
+// per-file and project-wide CoverageSummary for all active evaluated files.
+func CheckCoverageWithSummary(root, covPath string, cfg Config, baseline *Baseline) ([]Finding, *CoverageSummary, error) {
 	rep, err := coverage.LoadFile(covPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	platform := coverage.PlatformFromMeta(rep.Meta)
@@ -40,11 +48,11 @@ func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Find
 		srcPath := filepath.Join(root, filepath.FromSlash(name))
 		src, err := os.ReadFile(srcPath)
 		if err != nil {
-			return nil, fmt.Errorf("read coverage source %q: %w", name, err)
+			return nil, nil, fmt.Errorf("read coverage source %q: %w", name, err)
 		}
 		mfc, err := coverage.MaskFile(fc, src, platform)
 		if err != nil {
-			return nil, fmt.Errorf("mask coverage for %q: %w", name, err)
+			return nil, nil, fmt.Errorf("mask coverage for %q: %w", name, err)
 		}
 		if mfc.BuildState != coverage.False {
 			if len(mfc.MissingLines) > 0 {
@@ -61,6 +69,7 @@ func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Find
 		LineFloor:   cfg.Thresholds.LineFloor,
 		BranchFloor: cfg.Thresholds.BranchFloor,
 	})
+	summary := buildCoverageSummary(fileNames, masked, res)
 
 	var findings []Finding
 	if !res.LinePass {
@@ -76,7 +85,44 @@ func CheckCoverage(root, covPath string, cfg Config, baseline *Baseline) ([]Find
 	if cfg.Thresholds.FileMin > 0 || len(cfg.Thresholds.Groups) > 0 {
 		findings = append(findings, evaluatePerFileFloors(fileNames, masked, cfg, baseline)...)
 	}
-	return findings, nil
+	return findings, summary, nil
+}
+
+func round2(v float64) float64 {
+	return math.Round(v*100) / 100
+}
+
+func buildCoverageSummary(fileNames []string, masked []coverage.MaskedFileCoverage, total coverage.FloorResult) *CoverageSummary {
+	files := make([]FileCoverageSummary, 0, len(fileNames))
+	for i, name := range fileNames {
+		mfc := masked[i]
+		if mfc.BuildState == coverage.False {
+			continue
+		}
+		fr := coverage.EvaluateFileFloor(mfc, coverage.FloorConfig{})
+		uncovered := make([]int, len(mfc.MissingLines))
+		copy(uncovered, mfc.MissingLines)
+		sort.Ints(uncovered)
+		files = append(files, FileCoverageSummary{
+			File:            filepath.ToSlash(name),
+			LinesCovered:    fr.ExecutedLines,
+			LinesTotal:      fr.TotalLines,
+			LinePercent:     round2(fr.LinePct),
+			BranchesCovered: fr.ExecutedBranches,
+			BranchesTotal:   fr.TotalBranches,
+			BranchPercent:   round2(fr.BranchPct),
+			UncoveredLines:  uncovered,
+		})
+	}
+	return &CoverageSummary{
+		Files:           files,
+		LinesCovered:    total.ExecutedLines,
+		LinesTotal:      total.TotalLines,
+		LinePercent:     round2(total.LinePct),
+		BranchesCovered: total.ExecutedBranches,
+		BranchesTotal:   total.TotalBranches,
+		BranchPercent:   round2(total.BranchPct),
+	}
 }
 
 func effectiveFileFloor(name string, cfg Config) (float64, float64) {

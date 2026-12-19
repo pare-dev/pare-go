@@ -37,14 +37,38 @@ type Diagnostic struct {
 	Fingerprint       string  `json:"fingerprint"`
 }
 
+// FileCoverageSummary holds per-file line and branch coverage statistics.
+type FileCoverageSummary struct {
+	File            string  `json:"file"`
+	LinesCovered    int     `json:"lines_covered"`
+	LinesTotal      int     `json:"lines_total"`
+	LinePercent     float64 `json:"line_percent"`
+	BranchesCovered int     `json:"branches_covered"`
+	BranchesTotal   int     `json:"branches_total"`
+	BranchPercent   float64 `json:"branch_percent"`
+	UncoveredLines  []int   `json:"uncovered_lines"`
+}
+
+// CoverageSummary holds per-file and project-wide coverage statistics.
+type CoverageSummary struct {
+	Files           []FileCoverageSummary `json:"files"`
+	LinesCovered    int                   `json:"lines_covered"`
+	LinesTotal      int                   `json:"lines_total"`
+	LinePercent     float64               `json:"line_percent"`
+	BranchesCovered int                   `json:"branches_covered"`
+	BranchesTotal   int                   `json:"branches_total"`
+	BranchPercent   float64               `json:"branch_percent"`
+}
+
 // Report is the top-level pare-report.schema.json envelope.
 type Report struct {
-	SchemaVersion string       `json:"schema_version"`
-	Tool          string       `json:"tool"`
-	ToolVersion   string       `json:"tool_version"`
-	SpecRef       string       `json:"spec_ref"`
-	Summary       Summary      `json:"summary"`
-	Diagnostics   []Diagnostic `json:"diagnostics"`
+	SchemaVersion   string           `json:"schema_version"`
+	Tool            string           `json:"tool"`
+	ToolVersion     string           `json:"tool_version"`
+	SpecRef         string           `json:"spec_ref"`
+	Summary         Summary          `json:"summary"`
+	Diagnostics     []Diagnostic     `json:"diagnostics"`
+	CoverageSummary *CoverageSummary `json:"coverage_summary,omitempty"`
 }
 
 // BuildReport converts findings into a deterministic pare-report.schema.json Report.

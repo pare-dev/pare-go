@@ -16,6 +16,18 @@ func (failWriter) Write([]byte) (int, error) {
 	return 0, errors.New("write error")
 }
 
+type failAfterWriter struct {
+	remaining int
+}
+
+func (f *failAfterWriter) Write(p []byte) (int, error) {
+	if f.remaining <= 0 {
+		return 0, errors.New("write error")
+	}
+	f.remaining--
+	return len(p), nil
+}
+
 func TestEncodeTextSARIFAndFilterReport(t *testing.T) {
 	rep := BuildReport("0.1.0", []Finding{
 		{RuleID: RuleUnusedHelper, File: "a.go", Line: 2, Severity: SeverityError, Message: "unused", Fingerprint: "fp1"},
@@ -23,16 +35,33 @@ func TestEncodeTextSARIFAndFilterReport(t *testing.T) {
 		{RuleID: RuleDuplicateFunc, File: "c.go", Line: 5, Severity: SeverityWeakWarning, Suppressed: true, Reason: "ok", Message: "dup", Fingerprint: "fp3"},
 		{RuleID: RuleImportBudget, File: "d.go", Line: 1, Severity: SeverityWeakWarning, Suppressed: false, Message: "budget", Fingerprint: "fp4"},
 	})
+	rep.CoverageSummary = &CoverageSummary{
+		Files: []FileCoverageSummary{
+			{File: "a.go", LinesCovered: 10, LinesTotal: 10, LinePercent: 100, BranchesCovered: 2, BranchesTotal: 2, BranchPercent: 100, UncoveredLines: []int{}},
+			{File: "b.go", LinesCovered: 8, LinesTotal: 10, LinePercent: 80, BranchesCovered: 1, BranchesTotal: 2, BranchPercent: 50, UncoveredLines: []int{9, 10}},
+		},
+		LinesCovered: 18, LinesTotal: 20, LinePercent: 90,
+		BranchesCovered: 3, BranchesTotal: 4, BranchPercent: 75,
+	}
 
 	var txt bytes.Buffer
 	if err := EncodeText(&txt, rep); err != nil {
 		t.Fatalf("EncodeText failed: %v", err)
 	}
-	if !strings.Contains(txt.String(), "a.go:2: [error]") || !strings.Contains(txt.String(), "summary:") {
+	if !strings.Contains(txt.String(), "Coverage summary:") ||
+		!strings.Contains(txt.String(), "b.go: lines 8/10 (80.0%), branches 1/2 (50.0%) | uncovered lines: 9, 10") ||
+		!strings.Contains(txt.String(), "TOTAL: lines 18/20 (90.0%), branches 3/4 (75.0%)") {
 		t.Fatalf("unexpected text output: %q", txt.String())
 	}
 	if err := EncodeText(failWriter{}, rep); err == nil {
 		t.Fatalf("expected EncodeText error on failWriter")
+	}
+	// Cover write errors inside writeCoverageSummaryText (header and file line)
+	if err := EncodeText(&failAfterWriter{remaining: 4}, rep); err == nil {
+		t.Fatalf("expected EncodeText error on coverage header write")
+	}
+	if err := EncodeText(&failAfterWriter{remaining: 5}, rep); err == nil {
+		t.Fatalf("expected EncodeText error on coverage file line write")
 	}
 
 	var sarif bytes.Buffer
